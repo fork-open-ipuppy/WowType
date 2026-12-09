@@ -1,0 +1,28 @@
+#!/bin/bash
+# 在登录用户的会话中登记开发版输入法。
+user=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || true)
+if [ "$(id -u)" -eq 0 ] && [ -n "$user" ] && [ "$user" != root ]; then
+  user_home=$(/usr/bin/dscl . -read "/Users/$user" NFSHomeDirectory | /usr/bin/sed 's/^NFSHomeDirectory: //')
+  uid=$(id -u "$user")
+  as_user() { /bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" "$@"; }
+else
+  user_home=$HOME
+  as_user() { "$@"; }
+fi
+app="$user_home/Library/Input Methods/WowType Dev.app"
+bin="$app/Contents/MacOS/WowType"
+[ -x "$bin" ] || exit 0
+/usr/bin/xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
+if [ -n "$user" ] && [ "$user" != root ]; then
+  /usr/bin/pkill -u "$user" -f '/WowType Dev.app/Contents/MacOS/WowType$' 2>/dev/null || true
+fi
+as_user "$bin" --register || true
+for _ in 1 2 3 4 5; do
+  if as_user "$bin" --enable >/dev/null 2>&1; then
+    as_user "$bin" --select >/dev/null 2>&1 || true
+    exit 0
+  fi
+  sleep 1
+done
+echo 'WowType Dev: 请在系统设置中添加输入法。'
+exit 0

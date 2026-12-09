@@ -1,0 +1,7 @@
+#!/bin/bash
+# 只结束开发版输入法，避免误停正式版。
+user=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || true)
+if [ -n "$user" ] && [ "$user" != root ]; then
+  /usr/bin/pkill -u "$user" -f '/WowType Dev.app/Contents/MacOS/WowType$' 2>/dev/null || true
+fi
+exit 0

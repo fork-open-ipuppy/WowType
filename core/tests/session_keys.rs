@@ -3050,6 +3050,23 @@ fn wubi_rwud_second_choice_moves_to_first() {
 }
 
 #[test]
+fn wubi_recent_choice_overtakes_more_frequent_word() {
+    let engine = wubi_engine();
+    engine.set_wubi(Some(Arc::new(wowtype_core::wubi::WubiTable::from_tsv_str(
+        "c\t以\t418261033\nc\t又\t3710252\n",
+    ).unwrap())));
+    let earlier = wowtype_core::now_ms().saturating_sub(10_000);
+    for _ in 0..7 { engine.record_selection_at("以", earlier); }
+    for _ in 0..9 { engine.record_selection_at("又", earlier + 1); }
+    let mut session = wubi_with(engine, wubi_config());
+    type_keys(&mut session, "c");
+    assert_eq!(texts(&mut session)[..2], ["又", "以"]);
+    assert_eq!(type_keys(&mut session, "2").commit.as_deref(), Some("以"));
+    type_keys(&mut session, "c");
+    assert_eq!(texts(&mut session)[..2], ["以", "又"]);
+}
+
+#[test]
 fn wubi_pick_char_and_select_keys() {
     // 以词定字：] 取最后一个字
     let mut session = wubi_session();

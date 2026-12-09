@@ -3525,7 +3525,7 @@ impl<'e> Session<'e> {
         let custom_count = all.len();
         let mut longer = Vec::new();
         let now = crate::now_ms();
-        for hit in engine.wubi().iter().flat_map(|table| table.lookup_with_heat(code, WUBI_MORE, |word| engine.history_heat(word, now))) {
+        for hit in engine.wubi().iter().flat_map(|table| table.lookup_with_rank(code, WUBI_MORE, |word| engine.wubi_history_rank(word, now))) {
             // 繁体输出时转完可能重复，自定义词也可能和码表的一样：只留前面那个，码位不动
             let text = engine.shown_text(hit.word);
             if all.iter().chain(&longer).any(|c: &Candidate| c.text == text) {
@@ -3538,10 +3538,10 @@ impl<'e> Session<'e> {
                 longer.push(candidate(text, rest.to_owned()));
             }
         }
-        // 自定义词仍置顶；精确匹配和补全分别按共享的选词热度排序，同热度保留码表顺序。
-        let heat = |c: &Candidate| engine.history_heat(&engine.lexicon_form(&c.text), now);
-        all[custom_count..].sort_by_cached_key(|c| std::cmp::Reverse((heat(c) * 1_000_000.0) as u64));
-        longer.sort_by_cached_key(|c| std::cmp::Reverse((heat(c) * 1_000_000.0) as u64));
+        // 自定义词仍置顶；精确匹配和补全分别按最近选择及热度排序，未学习的保留码表顺序。
+        let rank = |c: &Candidate| engine.wubi_history_rank(&engine.lexicon_form(&c.text), now);
+        all[custom_count..].sort_by_cached_key(|c| std::cmp::Reverse(rank(c)));
+        longer.sort_by_cached_key(|c| std::cmp::Reverse(rank(c)));
         if self.config.emoji_suggest {
             let mut emoji = all
                 .first()

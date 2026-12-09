@@ -150,11 +150,11 @@ impl WubiTable {
     /// 打了 code 时的候选：码正好对上的全部（码表的顺序），再加至多 more 个更长的码的词
     /// （频次高的在前；精确候选里有的、重复的不要）。code 不是五笔码（空的、超过 4 码、有 a–y 以外的字母）时为空。
     pub fn lookup(&self, code: &str, more: usize) -> Vec<WubiHit<'_>> {
-        self.lookup_with_heat(code, more, |_| 0.0)
+        self.lookup_with_rank(code, more, |_| (0, 0))
     }
 
-    /// 补全候选在截取数量之前考虑用户热度，避免常用词被码表频次提前截掉。
-    pub fn lookup_with_heat(&self, code: &str, more: usize, heat: impl Fn(&str) -> f64) -> Vec<WubiHit<'_>> {
+    /// 补全候选在截取数量之前考虑用户选择记录，避免常用词被码表频次提前截掉。
+    pub fn lookup_with_rank(&self, code: &str, more: usize, rank: impl Fn(&str) -> (u64, u64)) -> Vec<WubiHit<'_>> {
         let Some(prefix) = Code::parse(code) else {
             return Vec::new();
         };
@@ -172,7 +172,7 @@ impl WubiTable {
         let mut longer: Vec<usize> = (range.start + exact..range.end).collect();
         longer.sort_by_cached_key(|&i| {
             let entry = &self.entries[i];
-            (std::cmp::Reverse((heat(self.word(i)) * 1_000_000.0) as u64), std::cmp::Reverse(entry.weight), entry.code)
+            (std::cmp::Reverse(rank(self.word(i))), std::cmp::Reverse(entry.weight), entry.code)
         });
         let mut added = 0;
         for i in longer {
@@ -320,7 +320,7 @@ j\t是\t1632303407
     #[test]
     fn learned_completion_is_considered_before_limit() {
         let t = table();
-        let hits = t.lookup_with_heat("wq", 1, |word| if word == "您好" { 2.0 } else { 0.0 });
+        let hits = t.lookup_with_rank("wq", 1, |word| if word == "您好" { (2, 2) } else { (0, 0) });
         assert_eq!(words(&hits), [("你", "wq"), ("您好", "wqvb")]);
     }
 

@@ -888,6 +888,14 @@ impl Engine {
             .unwrap_or(0.0)
     }
 
+    /// 五笔候选先按最近选用排序；很久不用的记录衰减后回到码表顺序。
+    pub fn wubi_history_rank(&self, word: &str, at_ms: u64) -> (u64, u64) {
+        self.history.read().ok().and_then(|history| history.get(word).copied()).map_or((0, 0), |entry| {
+            let heat = learn::decayed(entry, at_ms);
+            if heat < learn::MIN_PICK_HEAT { (0, 0) } else { (entry.last_used_ms, (heat * 1_000_000.0) as u64) }
+        })
+    }
+
     pub fn with_config(mut self, config: EngineConfig) -> Self {
         self.config = config;
         self

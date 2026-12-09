@@ -756,11 +756,6 @@ pub struct Session<'e> {
     tool: Option<ToolState>,
     /// 最近一次按键或 tick 的时刻（毫秒）。
     now_ms: u64,
-    /// 上一次上屏学到的东西（学习日志的区间，含选句首词时学的）：上屏后紧接着按退格时撤销。
-    /// 之后按了别的键、又上屏了别的字（标点、空格）、放弃时清掉。
-    undo_commit: Option<std::ops::Range<u64>>,
-    /// 这次上屏开始学习前的学习日志位置（没有已选的词时，上屏的学习从这里算）。
-    commit_start: Option<u64>,
     /// 开发者模式的记录（默认关），见 [`Session::set_trace`]。
     trace: Trace,
     /// 上屏以后的联想，没有是 None。
@@ -830,8 +825,6 @@ impl Default for Session<'_> {
             translation: Translation::default(),
             tool: None,
             now_ms: 0,
-            undo_commit: None,
-            commit_start: None,
             trace: Trace::default(),
             association: None,
             association_due: false,
@@ -1000,12 +993,7 @@ impl<'e> Session<'e> {
             self.trace_key();
         }
         if !is_modifier_keysym(key.keysym) {
-            // 上屏后紧接着按退格（编辑区空着，退格要交给应用删字）：刚才那次上屏是打错了，
-            // 学到的东西退回去。按了别的键就不算了（只修最近一次、只在紧接着时）
-            let undo = self.undo_commit.take();
-            if let Some(span) = undo.filter(|_| self.backspace_undoes(key)) {
-                self.unlearn(&span);
-            }
+            // 上屏后退格交给应用删字，保留这次选词学习，便于下次输入时调整顺序。
             if let Some(text) = self.trace.last_commit.take() {
                 if self.tracing() && self.backspace_undoes(key) {
                     self.trace.out.push(json!({"e": "backspace", "text": text}));
@@ -1370,7 +1358,6 @@ impl<'e> Session<'e> {
         let (Some(item), Some(plain)) = (state.items.get(index), state.plain.get(index)) else {
             return false;
         };
-        self.commit_start = Some(self.learn_mark());
         if self.engine.is_some() {
             self.learn(plain, "");
             self.learned = true;
@@ -2464,8 +2451,7 @@ impl<'e> Session<'e> {
         self.last_char = Some(top.close);
         self.context = char_tail(&format!("{}{}", self.context, top.close), CONTEXT_CHARS);
         self.fresh = false;
-        // 和上屏了一个标点一样：退格不再撤销刚学的词，联想也不出了
-        self.undo_commit = None;
+        // 和上屏了一个标点一样，联想不再出现。
         self.association_due = false;
         self.close_association();
     }
@@ -2541,7 +2527,6 @@ impl<'e> Session<'e> {
             return;
         };
         // 后面又上屏了别的（标点、空格）：退格删的是它，不是刚才学的词；联想也不出了
-        self.undo_commit = None;
         self.association_due = false;
         self.close_association();
         if self.translating() {
@@ -2575,7 +2560,6 @@ impl<'e> Session<'e> {
         if text.is_empty() {
             return;
         }
-        self.undo_commit = None;
         self.association_due = false;
         self.close_association();
         self.pair_typed(text.chars().count());
@@ -2923,7 +2907,7 @@ impl<'e> Session<'e> {
     /// Ctrl+Delete：让引擎忘掉光标处的候选（用户词库里的词、选词热度、搭配），
     /// 候选原地重算，编辑区不动，候选框停在原来的页和位置。只管引擎的词（计算结果、
     /// emoji、日期时间这类没学过）；什么也没学过、是自定义词时什么也不做。
-    /// 五笔码的候选是码表里的，五笔也不学，没有可忘的（同一个词拼音学过的不能顺手删掉）。
+    /// 五笔码候选暂不提供忘词操作，避免误删拼音共享的学习记录。
     fn forget_current(&mut self) {
         if let Some(index) = self.current_index() {
             self.forget_at(index);
@@ -3177,7 +3161,6 @@ impl<'e> Session<'e> {
             // 按着 Shift 时切走的，回来松开不算「单按 Shift」；先切了的那一下也不再撤
             self.shift.down = None;
             self.shift.switched = None;
-            self.undo_commit = None;
         }
         if commit_pending && !self.translation.source.is_empty() {
             self.commit_source();
@@ -3539,8 +3522,10 @@ impl<'e> Session<'e> {
             .filter(|(custom, _)| !custom.contains(' ') && custom.chars().filter(|&c| c != '\'').eq(code.chars()))
             .map(|(_, word)| candidate(crate::unescape_custom(&word), String::new()))
             .collect();
+        let custom_count = all.len();
         let mut longer = Vec::new();
-        for hit in engine.wubi().iter().flat_map(|table| table.lookup(code, WUBI_MORE)) {
+        let now = crate::now_ms();
+        for hit in engine.wubi().iter().flat_map(|table| table.lookup_with_heat(code, WUBI_MORE, |word| engine.history_heat(word, now))) {
             // 繁体输出时转完可能重复，自定义词也可能和码表的一样：只留前面那个，码位不动
             let text = engine.shown_text(hit.word);
             if all.iter().chain(&longer).any(|c: &Candidate| c.text == text) {
@@ -3553,6 +3538,10 @@ impl<'e> Session<'e> {
                 longer.push(candidate(text, rest.to_owned()));
             }
         }
+        // 自定义词仍置顶；精确匹配和补全分别按共享的选词热度排序，同热度保留码表顺序。
+        let heat = |c: &Candidate| engine.history_heat(&engine.lexicon_form(&c.text), now);
+        all[custom_count..].sort_by_cached_key(|c| std::cmp::Reverse((heat(c) * 1_000_000.0) as u64));
+        longer.sort_by_cached_key(|c| std::cmp::Reverse((heat(c) * 1_000_000.0) as u64));
         if self.config.emoji_suggest {
             let mut emoji = all
                 .first()
@@ -3801,7 +3790,6 @@ impl<'e> Session<'e> {
     /// 已选的词 + tail 上屏，记选词，清空。
     fn commit_with(&mut self, tail: &str, tail_pinyin: &str) {
         let text = self.selected_text() + tail;
-        self.commit_start = Some(self.learn_mark());
         // 从候选框里选的原始英文串：拼音就是原串的小写（Verah / verah）。
         // 回车、标点上屏的原始串传的是空拼音，不会走到这里——终端里的密码照样不学。
         let english = !tail.is_empty()
@@ -3812,7 +3800,13 @@ impl<'e> Session<'e> {
         // 终端里的 sudo 提示没有密码框标记，中文模式下打密码再回车，密码就这样进了输入习惯
         let raw_tail = tail_pinyin.is_empty() && tail.is_ascii();
         let learns = !self.selections.is_empty() || (!tail.is_empty() && !raw_tail);
-        if self.engine.is_some() && learns && !self.wubi() && !self.sensitive() {
+        if self.wubi() && learns && !raw_tail && !self.sensitive() {
+            if let Some(engine) = self.engine {
+                // 五笔只更新共享热度，不把五笔编码当拼音写入用户词库。
+                engine.record_selection(tail);
+                self.learned = true;
+            }
+        } else if self.engine.is_some() && learns && !self.wubi() && !self.sensitive() {
             self.learned = true;
             if english {
                 // 选够次数后收进用户英文词表，下次打 verah 还原成 Verah 并排首选。
@@ -3858,14 +3852,18 @@ impl<'e> Session<'e> {
     }
 
     /// 记一次选词。上文和算候选时一样（已上屏的字 + 已选的词）。
-    /// 五笔（连同临时拼音）什么都不学：码位固定，选的词也不该进拼音的选词热度和用户词库。
+    /// 五笔在上屏时单独记录共享热度，不通过拼音造词流程。
     fn learn(&mut self, word: &str, pinyin: &str) {
-        let Some(engine) = self.engine.filter(|_| !self.wubi() && !self.sensitive()) else {
+        let Some(engine) = self.engine.filter(|_| !self.sensitive()) else {
             return;
         };
         let context = self.context.clone() + &self.selected_text();
         engine.set_context(utf8_tail(&context, CONTEXT_BYTES));
-        engine.record_candidate_selection(word, pinyin);
+        if self.wubi() {
+            engine.record_selection(word);
+        } else {
+            engine.record_candidate_selection(word, pinyin);
+        }
         // 外壳靠它数「有几次学习还没存」：选句首词进已选栈时也学了，之后按 Esc、失去焦点放弃，
         // 不报的话这次学习不计数，退出时可能不存
         self.learned = true;
@@ -3886,24 +3884,12 @@ impl<'e> Session<'e> {
         engine.record_composed_word(word, pinyin);
     }
 
-    /// 上屏 text（空的不上屏，frame 取走），清空编辑区。已选的词连同这次学到的都算这次上屏的，
-    /// 上屏后紧接着按退格时一起撤销。
+    /// 上屏 text（空的不上屏，frame 取走），清空编辑区。
     fn finish(&mut self, text: String) {
         self.trace_commit(&text);
-        let end = self.learn_mark();
-        let start = self
-            .selections
-            .first()
-            .map(|s| s.learn.start)
-            .or(self.commit_start)
-            .unwrap_or(end);
-        self.commit_start = None;
         self.selections.clear();
         self.clear();
         self.emit(&text);
-        if !text.is_empty() {
-            self.undo_commit = (start < end).then_some(start..end);
-        }
     }
 
     /// 选了句首词，压进已选栈（测试里不带引擎时用）。

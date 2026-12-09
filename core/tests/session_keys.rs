@@ -2726,7 +2726,7 @@ fn wubi_level1_codes_and_space() {
         let mut session = wubi_session();
         let frame = type_keys(&mut session, &format!("{letter}<sp>"));
         assert_eq!(frame.commit, Some(expected.to_string()), "{letter}");
-        assert!(!frame.learned, "五笔不学");
+        assert!(frame.learned, "五笔选词应记录热度");
     }
 }
 
@@ -2876,8 +2876,8 @@ fn wubi_z_is_temporary_pinyin() {
     assert_eq!(comments(&mut session)[0], ("你好".into(), "wqvb".into()));
     let frame = type_keys(&mut session, "<sp>");
     assert_eq!(frame.commit.as_deref(), Some("你好"));
-    assert!(!frame.learned);
-    assert_eq!(engine.history_count("你好"), 0, "临时拼音不学");
+    assert!(frame.learned);
+    assert_eq!(engine.history_count("你好"), 1, "临时拼音记录共享热度");
     // 有简码的字显示「简码/全码」，只有一个码的就是它
     let mut session = wubi_with(engine, wubi_config());
     type_keys(&mut session, "zba");
@@ -2899,14 +2899,14 @@ fn wubi_z_is_temporary_pinyin() {
     assert_eq!(session.input(), "z");
     type_keys(&mut session, "<bs>");
     assert!(!session.composing());
-    // 先选句首词，剩下的接着选（剩下的不以 z 开头，也还是拼音）；上屏的整句不学
+    // 先选句首词，剩下的接着选；分别记录选中的词，不把整句作为新词学习。
     let mut session = wubi_with(engine, wubi_config());
     type_keys(&mut session, "znihaozhongguo");
     assert_eq!(choose_text(&mut session, "你好").preedit, "你好zhong'guo");
     assert_eq!(texts(&mut session)[0], "中国");
     let frame = type_keys(&mut session, "<sp>");
     assert_eq!(frame.commit.as_deref(), Some("你好中国"));
-    assert!(!frame.learned);
+    assert!(frame.learned);
     assert_eq!(engine.history_count("你好中国"), 0);
     // 日期时间在临时拼音里照常
     let mut session = wubi_with(engine, wubi_config());
@@ -2992,7 +2992,7 @@ fn wubi_traditional_output() {
 }
 
 #[test]
-fn wubi_never_learns_or_forgets_pinyin_words() {
+fn wubi_learns_heat_without_forgetting_pinyin_words() {
     let engine = wubi_engine();
     engine.add_user_word("ni hao", "你好", 5000.0).unwrap();
     let mut session = wubi_with(engine, wubi_config());
@@ -3006,18 +3006,47 @@ fn wubi_never_learns_or_forgets_pinyin_words() {
     assert!(!session.can_forget(0));
     assert!(!session.forget(0).forgot);
     assert!(engine.user_words().iter().any(|(_, w, _)| w == "你好"));
-    // 选词、数字选词、回车、切输入法都不学
-    for keys in ["wqvb<sp>", "wqvb2", "wq<cr>"] {
+    // 选词和数字选词记热度，不将五笔编码存进拼音用户词库。
+    for keys in ["wqvb<sp>", "wqvb2"] {
         let mut session = wubi_with(engine, wubi_config());
         let frame = type_keys(&mut session, keys);
-        assert!(frame.commit.is_some() && !frame.learned, "{keys}");
+        assert!(frame.commit.is_some() && frame.learned, "{keys}");
     }
+    let mut session = wubi_with(engine, wubi_config());
+    assert!(!type_keys(&mut session, "wq<cr>").learned);
     let mut session = wubi_with(engine, wubi_config());
     type_keys(&mut session, "wq");
     assert!(!session.reset(true).learned);
-    for word in ["你好", "您好", "wq", "你"] {
-        assert_eq!(engine.history_count(word), 0, "{word}");
-    }
+    assert!(engine.history_count("你好") > 0);
+    assert_eq!(engine.history_count("wq"), 0);
+    assert!(!engine.user_words().iter().any(|(p, _, _)| p == "wqvb"));
+}
+
+#[test]
+fn wubi_uses_shared_heat_to_reorder_exact_candidates() {
+    let engine = wubi_engine();
+    engine.record_selection("您好");
+    let mut session = wubi_with(engine, wubi_config());
+    type_keys(&mut session, "wqvb");
+    assert_eq!(texts(&mut session)[..2], ["您好", "你好"]);
+    assert_eq!(type_keys(&mut session, "<sp>").commit.as_deref(), Some("您好"));
+    assert_eq!(engine.history_count("您好"), 2);
+}
+
+#[test]
+fn wubi_rwud_second_choice_moves_to_first() {
+    let engine = wubi_engine();
+    engine.set_wubi(Some(Arc::new(wowtype_core::wubi::WubiTable::from_tsv_str(
+        "rwud\t摄像头\t18700000\nrwud\t推送\t45919\n",
+    ).unwrap())));
+    let mut session = wubi_with(engine, wubi_config());
+    type_keys(&mut session, "rwud");
+    assert_eq!(texts(&mut session)[..2], ["摄像头", "推送"]);
+    assert_eq!(type_keys(&mut session, "2").commit.as_deref(), Some("推送"));
+    type_keys(&mut session, "<bs><bs>");
+    assert_eq!(engine.history_count("推送"), 1);
+    type_keys(&mut session, "rwud");
+    assert_eq!(texts(&mut session)[0], "推送");
 }
 
 #[test]
@@ -3341,7 +3370,7 @@ fn raw_letters_committed_with_enter_are_not_learned() {
 }
 
 /// 从候选框里选未收录的英文原串（#297）：选够 3 次收进用户英文词表，以后小写也还原大小写、
-/// 排到首选；回车上屏的不算，退格撤销第三次选择时也退回没学。
+/// 排到首选；回车上屏的不算，退格不会撤销已上屏的选择。
 #[test]
 fn selected_english_original_is_learned() {
     let lexicon: Arc<dyn Lexicon> = Arc::new(
@@ -3373,7 +3402,7 @@ fn selected_english_original_is_learned() {
     type_keys(&mut session, "verah");
     assert_eq!(texts(&mut session)[0], "Verah", "{:?}", texts(&mut session));
 
-    // 上屏后紧接着退格：撤销第三次选择，退回还没收下
+    // 上屏后紧接着退格：已选中的英文词保留。
     let lexicon: Arc<dyn Lexicon> = Arc::new(
         MemoryLexicon::from_tsv_str("ge\t个\t1000\nda\t大\t1000\nhe\t和\t1000\n").unwrap(),
     );
@@ -3394,8 +3423,8 @@ fn selected_english_original_is_learned() {
     type_keys(&mut session, "<bs>");
     assert_eq!(
         undo_engine.learned_english("verah"),
-        None,
-        "退格要撤销第三次选择"
+        Some("Verah".to_string()),
+        "退格保留第三次选择"
     );
 
     // Ctrl+Delete 忘掉以后回到没学过的样子
@@ -3470,10 +3499,9 @@ fn undoing_a_head_word_unlearns_it() {
     assert_eq!(engine.history_count("中国"), 1);
 }
 
-/// 上屏后紧接着按退格（编辑区空着，退格交给应用删字）：刚才那次上屏学到的退回去，
-/// 句首词、整句、拼成的词一起。只退最近一次，按过别的键、又上屏了别的就不退。
+/// 上屏后退格交给应用删字，已上屏的学习记录保留。
 #[test]
-fn backspace_right_after_commit_unlearns_it() {
+fn backspace_right_after_commit_keeps_learning() {
     let engine = engine();
     let mut session = with(engine);
     type_keys(&mut session, "nihaozhongguo");
@@ -3484,34 +3512,34 @@ fn backspace_right_after_commit_unlearns_it() {
     assert_eq!(engine.history_count("你好中国"), 1);
     let frame = type_keys(&mut session, "<bs>");
     assert!(!frame.handled, "退格照样交给应用删字");
-    assert_eq!(engine.history_count("你好"), 0);
-    assert_eq!(engine.history_count("中国"), 0);
-    assert_eq!(engine.history_count("你好中国"), 0);
-    // 只退最近一次，之前的不动
+    assert_eq!(engine.history_count("你好"), 1);
+    assert_eq!(engine.history_count("中国"), 1);
+    assert_eq!(engine.history_count("你好中国"), 1);
+    // 多次上屏后退格仍保留学习记录。
     type_keys(&mut session, "kaixin<sp>");
     type_keys(&mut session, "kaixin<sp>");
     assert_eq!(engine.history_count("开心"), 2);
     type_keys(&mut session, "<bs><bs>");
-    assert_eq!(engine.history_count("开心"), 1, "只退最后那一次");
+    assert_eq!(engine.history_count("开心"), 2);
 
     // 上屏以后按了别的键：不退
     type_keys(&mut session, "kaixin<sp>");
-    assert_eq!(engine.history_count("开心"), 2);
+    assert_eq!(engine.history_count("开心"), 3);
     session.key(&Key::press(keysym::LEFT));
     type_keys(&mut session, "<bs>");
-    assert_eq!(engine.history_count("开心"), 2, "方向键以后的退格不算");
+    assert_eq!(engine.history_count("开心"), 3);
     // 单按修饰键不算别的键（松开也不算，type_keys 每个键都松开）
     type_keys(&mut session, "kaixin<sp>");
-    assert_eq!(engine.history_count("开心"), 3);
+    assert_eq!(engine.history_count("开心"), 4);
     session.key(&Key::press(0xffe3)); // Control_L 按下
     type_keys(&mut session, "<bs>");
-    assert_eq!(engine.history_count("开心"), 2);
+    assert_eq!(engine.history_count("开心"), 4);
 
     // 后面又上屏了标点：退格删的是标点
     type_keys(&mut session, "kaixin,");
-    assert_eq!(engine.history_count("开心"), 3);
+    assert_eq!(engine.history_count("开心"), 5);
     type_keys(&mut session, "<bs>");
-    assert_eq!(engine.history_count("开心"), 3);
+    assert_eq!(engine.history_count("开心"), 5);
 
     // Ctrl+退格（删一个词）不算
     type_keys(&mut session, "kaixin<sp>");
@@ -3519,18 +3547,18 @@ fn backspace_right_after_commit_unlearns_it() {
         modifiers: modifier::CTRL,
         ..Key::press(keysym::BACKSPACE)
     });
-    assert_eq!(engine.history_count("开心"), 4);
+    assert_eq!(engine.history_count("开心"), 6);
 
     // 回车原样上屏的字母本来就不学；紧接着退格也不会退掉别的（前面那次「开心」还在）
     type_keys(&mut session, "kaixin<cr>");
     assert_eq!(engine.history_count("kaixin"), 0);
     type_keys(&mut session, "<bs>");
-    assert_eq!(engine.history_count("开心"), 4);
+    assert_eq!(engine.history_count("开心"), 6);
 }
 
-/// 分几次拼出来的词第二次本来要收进用户词库：紧接着退格，收的词、候选新词都回到之前。
+/// 分几次拼出来的词上屏后，退格不撤销新词学习。
 #[test]
-fn backspace_after_composing_twice_unlearns_the_new_word() {
+fn backspace_after_composing_twice_keeps_the_new_word() {
     let engine = forget_engine();
     let compose = |session: &mut Session<'static>| {
         type_keys(session, "shuangpinge");
@@ -3542,13 +3570,12 @@ fn backspace_after_composing_twice_unlearns_the_new_word() {
     assert_eq!(compose(&mut session).as_deref(), Some("霜频阁"));
     assert!(engine.is_new_word("霜频阁"));
     type_keys(&mut session, "<bs>");
-    assert!(!engine.is_new_word("霜频阁"), "第一次也退掉");
+    assert!(engine.is_new_word("霜频阁"));
     compose(&mut session);
     compose(&mut session);
     assert!(engine.user_words().iter().any(|(_, w, _)| w == "霜频阁"));
     type_keys(&mut session, "<bs>");
-    assert!(engine.user_words().is_empty(), "{:?}", engine.user_words());
-    assert!(engine.is_new_word("霜频阁"), "回到第一次以后的样子");
+    assert!(engine.user_words().iter().any(|(_, w, _)| w == "霜频阁"));
 }
 
 // ---- 上屏以后的联想 ----
@@ -3662,13 +3689,13 @@ fn association_never_takes_ordinary_keys() {
     assert_eq!(frame.commit.as_deref(), Some("，"));
     assert!(!session.association_open());
 
-    // 退格：交给应用，刚才那次上屏学到的也退回去
+    // 退格：交给应用，保留刚才上屏时学到的内容。
     let mut session = fresh_assoc();
     let before = engine.history_count("你好");
     let frame = type_keys(&mut session, "<bs>");
     assert!(!frame.handled);
     assert!(!session.association_open());
-    assert_eq!(engine.history_count("你好"), before - 1);
+    assert_eq!(engine.history_count("你好"), before);
 
     // Ctrl+C 这类快捷键：交给应用
     let mut session = fresh_assoc();
@@ -3719,9 +3746,9 @@ fn tab_enters_the_association_row() {
     assert_eq!(frame.panel, Panel::Association);
     assert_eq!(frame.cand_cursor, None);
     assert_eq!(shown_texts_of(&mut session), ["和平"]);
-    // 退格：只退刚才选的联想
+    // 退格：保留刚才选的联想的学习记录。
     type_keys(&mut session, "<bs>");
-    assert_eq!(engine.history_count("世界"), 0);
+    assert_eq!(engine.history_count("世界"), 1);
     assert_eq!(engine.history_count("你好"), 1);
 
     // 数字选第几个（这一页没这么多也吃掉）；回车也选。选过的搭配以后排在前面

@@ -50,10 +50,10 @@ WOWTYPE_VERSION="$version" WOWTYPE_MACOS_ARCHS="$archs" macos/build.sh "$data" "
 app="$work/root/WowType Dev.app"
 mkdir -p "$work/root"
 ditto "$work/build/WowType.app" "$app"
-# 从仓库的正式版配置生成独立开发版 ID；同时保留已使用的 Hans 和 Wubi 输入源。
+# 从仓库的正式版配置生成独立开发版 ID；输入方案在 WowType 设置中切换。
 plutil -convert binary1 "$app/Contents/Info.plist"
 python3 - "$app" <<'PY'
-import copy, plistlib, sys
+import plistlib, sys
 from pathlib import Path
 app = Path(sys.argv[1])
 path = app / 'Contents/Info.plist'
@@ -70,16 +70,12 @@ info = replace(info)
 info['CFBundleName'] = info['CFBundleDisplayName'] = 'WowType Dev'
 modes = info['ComponentInputModeDict']
 hans = new + '.Hans'
-wubi = new + '.Wubi'
-modes['tsInputModeListKey'][wubi] = copy.deepcopy(modes['tsInputModeListKey'][hans])
-modes['tsInputModeListKey'][wubi]['TISInputSourceID'] = wubi
-modes['tsVisibleInputModeOrderedArrayKey'] = [hans, wubi]
+modes['tsVisibleInputModeOrderedArrayKey'] = [hans]
 with path.open('wb') as f:
     plistlib.dump(info, f, sort_keys=False)
 for path in (app / 'Contents/Resources').glob('*.lproj/InfoPlist.strings'):
     text = path.read_text().replace(old, new).replace('"WowType";', '"WowType Dev";')
-    text = text.replace('"WowType 拼音"', '"WowType Dev 拼音"').replace('"WowType Pinyin"', '"WowType Dev Pinyin"')
-    text += '\n"' + wubi + '" = "WowType Dev 五笔";\n'
+    text = text.replace('"WowType 拼音"', '"WowType Dev"').replace('"WowType Pinyin"', '"WowType Dev"')
     path.write_text(text)
 PY
 xattr -cr "$app"

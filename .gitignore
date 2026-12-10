@@ -28,6 +28,9 @@ analysis/wxime_only.txt
 __pycache__/
 *.pyc
 
+# macOS Finder
+.DS_Store
+
 # 词库快照
 *.wcache
 *.wcache.tmp

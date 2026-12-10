@@ -2,16 +2,7 @@
 # 只结束开发版输入法，避免误停正式版。
 user=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || true)
 if [ -n "$user" ] && [ "$user" != root ]; then
-  user_home=$(/usr/bin/dscl . -read "/Users/$user" NFSHomeDirectory | /usr/bin/sed 's/^NFSHomeDirectory: //')
-  old_bin="$user_home/Library/Input Methods/WowType Dev.app/Contents/MacOS/WowType"
-  # 停用旧版的两个输入源；安装后重新启用唯一的开发版输入源。
-  if [ -x "$old_bin" ]; then
-    if [ "$(id -u)" -eq 0 ]; then
-      /bin/launchctl asuser "$(id -u "$user")" /usr/bin/sudo -u "$user" "$old_bin" --disable >/dev/null 2>&1 || true
-    else
-      "$old_bin" --disable >/dev/null 2>&1 || true
-    fi
-  fi
+  # 覆盖安装沿用同一个输入源，不停用它，避免安装期间丢失菜单中的输入法。
   /usr/bin/pkill -u "$user" -f '/WowType Dev.app/Contents/MacOS/WowType$' 2>/dev/null || true
 fi
 exit 0

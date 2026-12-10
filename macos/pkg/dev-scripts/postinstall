@@ -16,13 +16,14 @@ bin="$app/Contents/MacOS/WowType"
 if [ -n "$user" ] && [ "$user" != root ]; then
   /usr/bin/pkill -u "$user" -f '/WowType Dev.app/Contents/MacOS/WowType$' 2>/dev/null || true
 fi
-as_user "$bin" --register || true
-for _ in 1 2 3 4 5; do
-  if as_user "$bin" --enable >/dev/null 2>&1; then
-    as_user "$bin" --select >/dev/null 2>&1 || true
+as_user "$bin" --register || echo 'WowType Dev: 输入源登记失败，将继续尝试启用。'
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if as_user "$bin" --enable && as_user "$bin" --select; then
+    # 重新加载菜单项，和正式版安装流程一致。
+    as_user /usr/bin/killall TextInputMenuAgent 2>/dev/null || true
     exit 0
   fi
   sleep 1
 done
-echo 'WowType Dev: 请在系统设置中添加输入法。'
+echo 'WowType Dev: 输入源未能自动启用或切换，请在系统设置中检查；必要时注销后重新登录。'
 exit 0

@@ -2734,6 +2734,33 @@ fn wubi_jfuj_datetime_formats_and_persistent_preference() {
 }
 
 #[test]
+fn wubi_gmdh_has_same_formats_and_independent_preference() {
+    let engine = wubi_engine();
+    engine.set_wubi(Some(Arc::new(wowtype_core::wubi::WubiTable::from_tsv_str(
+        "gmdh\t现在\t100\ngmdh\t现存\t90\njfuj\t时间\t100\njfuj\t时候\t90\n",
+    ).unwrap())));
+    let mut session = wubi_with(engine, wubi_config());
+    type_keys(&mut session, "gmdh");
+    assert_eq!(&texts(&mut session)[..5], ["现在", "现存", "2026-11-11 10:20:30", "2026-11-11", "10:20:30"]);
+    assert_eq!(type_keys(&mut session, "5").commit.as_deref(), Some("10:20:30"));
+    session.set_clock(next_day_time);
+    type_keys(&mut session, "gmdh");
+    assert_eq!(texts(&mut session)[0], "11:21:31");
+    type_keys(&mut session, "<esc>jfuj");
+    assert_eq!(&texts(&mut session)[..3], ["时间", "时候", "2026-11-12 11:21:31"]);
+
+    let path = std::env::temp_dir().join(format!("wowtype-gmdh-{}.tsv", std::process::id()));
+    engine.save_history(&path).unwrap();
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("d\tgmdh\t3\t"));
+    let other = wubi_engine();
+    other.load_history(&path).unwrap();
+    assert_eq!(other.wubi_datetime_format("gmdh"), Some(3));
+    assert_eq!(other.wubi_datetime_format("jfuj"), None);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn wubi_jfuj_updates_time_without_retyping() {
     use std::sync::atomic::{AtomicBool, Ordering};
     static NEXT_DAY: AtomicBool = AtomicBool::new(false);
@@ -2768,25 +2795,25 @@ fn wubi_datetime_in_password_field_does_not_learn() {
 fn wubi_relative_dates_appear_third_and_remember_each_code() {
     let engine = wubi_engine();
     engine.set_wubi(Some(Arc::new(wowtype_core::wubi::WubiTable::from_tsv_str(
-        "jjad\t日期\t100\njjad\t昌茂\t90\njtgd\t昨天\t100\njtgd\t昨日\t90\nuegd\t前天\t100\nuegd\t前日\t90\njegd\t明天\t100\njegd\t明日\t90\nrggd\t后天\t100\nrggd\t皇天\t90\n",
+        "jjad\t日期\t100\njjad\t昌茂\t90\nwygd\t今天\t100\nwygd\t人谋不臧\t90\nwyjj\t今日\t100\nwyjj\t登记日\t90\nivjj\t当日\t100\nivjj\t梁昌\t90\njtgd\t昨天\t100\njtgd\t昨日\t90\nuegd\t前天\t100\nuegd\t前日\t90\njegd\t明天\t100\njegd\t明日\t90\nrggd\t后天\t100\nrggd\t皇天\t90\n",
     ).unwrap())));
-    for (code, expected) in [("jjad", "2026-11-11"), ("jtgd", "2026-11-10"), ("uegd", "2026-11-09"), ("jegd", "2026-11-12"), ("rggd", "2026-11-13")] {
+    for (code, expected) in [("jjad", "2026-11-11"), ("wygd", "2026-11-11"), ("wyjj", "2026-11-11"), ("ivjj", "2026-11-11"), ("jtgd", "2026-11-10"), ("uegd", "2026-11-09"), ("jegd", "2026-11-12"), ("rggd", "2026-11-13")] {
         let mut session = wubi_with(engine, wubi_config());
         type_keys(&mut session, code);
         assert_eq!(texts(&mut session)[2], expected, "{code}");
         assert_eq!(type_keys(&mut session, "3").commit.as_deref(), Some(expected));
         session.set_clock(next_day_time);
         type_keys(&mut session, code);
-        let next = match code { "jjad" => "2026-11-12", "jtgd" => "2026-11-11", "uegd" => "2026-11-10", "jegd" => "2026-11-13", _ => "2026-11-14" };
+        let next = match code { "jjad" | "wygd" | "wyjj" | "ivjj" => "2026-11-12", "jtgd" => "2026-11-11", "uegd" => "2026-11-10", "jegd" => "2026-11-13", _ => "2026-11-14" };
         assert_eq!(texts(&mut session)[0], next, "{code}");
     }
     let path = std::env::temp_dir().join(format!("wowtype-relative-{}.tsv", std::process::id()));
     engine.save_history(&path).unwrap();
     let saved = std::fs::read_to_string(&path).unwrap();
-    for code in ["jjad", "jtgd", "uegd", "jegd", "rggd"] { assert!(saved.contains(&format!("d\t{code}\t1\t"))); }
+    for code in ["jjad", "wygd", "wyjj", "ivjj", "jtgd", "uegd", "jegd", "rggd"] { assert!(saved.contains(&format!("d\t{code}\t1\t"))); }
     let other = wubi_engine();
     other.load_history(&path).unwrap();
-    for code in ["jjad", "jtgd", "uegd", "jegd", "rggd"] { assert_eq!(other.wubi_datetime_format(code), Some(1)); }
+    for code in ["jjad", "wygd", "wyjj", "ivjj", "jtgd", "uegd", "jegd", "rggd"] { assert_eq!(other.wubi_datetime_format(code), Some(1)); }
     let _ = std::fs::remove_file(path);
 }
 

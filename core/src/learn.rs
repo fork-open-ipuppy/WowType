@@ -41,7 +41,11 @@ pub const MAX_WORDS: usize = 20_000;
 pub fn wubi_datetime_key(code: &str) -> Option<&'static str> {
     match code {
         "jfuj" => Some("\0wubi-datetime-jfuj"),
+        "gmdh" => Some("\0wubi-datetime-gmdh"),
         "jjad" => Some("\0wubi-datetime-jjad"),
+        "wygd" => Some("\0wubi-datetime-wygd"),
+        "wyjj" => Some("\0wubi-datetime-wyjj"),
+        "ivjj" => Some("\0wubi-datetime-ivjj"),
         "jtgd" => Some("\0wubi-datetime-jtgd"),
         "uegd" => Some("\0wubi-datetime-uegd"),
         "jegd" => Some("\0wubi-datetime-jegd"),
@@ -423,10 +427,10 @@ pub fn history_text_with(
     let one_column = |s: &str| !s.is_empty() && !s.contains(['\t', '\n', '\r']);
     let clean = |s: &str| one_column(s) && !plain_ascii(s);
     let live = |e: &HistoryEntry| decayed(*e, now_ms) >= PRUNE_HEAT;
-    for code in ["jfuj", "jjad", "jtgd", "uegd", "jegd", "rggd"] {
+    for code in ["jfuj", "gmdh", "jjad", "wygd", "wyjj", "ivjj", "jtgd", "uegd", "jegd", "rggd"] {
         if let Some(entry) = history.get(wubi_datetime_key(code).unwrap()) {
             let format = entry.count as u8;
-            let max = if code == "jfuj" { 3 } else { 1 };
+            let max = if matches!(code, "jfuj" | "gmdh") { 3 } else { 1 };
             if (1..=max).contains(&format) && entry.count == f64::from(format) {
                 out.push_str(&format!("d\t{code}\t{format}\t{}\n", entry.last_used_ms));
             }
@@ -658,7 +662,7 @@ pub fn load_history_with<P: AsRef<Path>>(
             ["d", code, format, last] => {
                 if let (Ok(format), Ok(last_used_ms)) = (format.parse::<u8>(), last.parse::<u64>()) {
                     if let Some(key) = wubi_datetime_key(code) {
-                        let max = if *code == "jfuj" { 3 } else { 1 };
+                        let max = if matches!(*code, "jfuj" | "gmdh") { 3 } else { 1 };
                         if (1..=max).contains(&format) && words.get(key).map_or(true, |old| last_used_ms > old.last_used_ms) {
                             words.insert(key.to_string(), HistoryEntry { count: f64::from(format), last_used_ms });
                             loaded += 1;

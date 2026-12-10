@@ -899,7 +899,7 @@ impl Engine {
     /// 记录五笔日期时间的格式编号，而不是会随时间变化的显示内容。
     pub fn set_wubi_datetime_format(&self, code: &str, format: u8) {
         let Some(key) = learn::wubi_datetime_key(code) else { return; };
-        let max = if code == "jfuj" { 3 } else { 1 };
+        let max = if matches!(code, "jfuj" | "gmdh") { 3 } else { 1 };
         if !(1..=max).contains(&format) { return; }
         if let Ok(mut history) = self.history.write() {
             let last = history.get(key).map_or(0, |entry| entry.last_used_ms);
@@ -911,7 +911,7 @@ impl Engine {
 
     pub fn wubi_datetime_format(&self, code: &str) -> Option<u8> {
         let key = learn::wubi_datetime_key(code)?;
-        let max = if code == "jfuj" { 3 } else { 1 };
+        let max = if matches!(code, "jfuj" | "gmdh") { 3 } else { 1 };
         self.history.read().ok().and_then(|history| history.get(key).copied()).and_then(|entry| {
             let format = entry.count as u8;
             ((1..=max).contains(&format) && entry.count == f64::from(format)).then_some(format)

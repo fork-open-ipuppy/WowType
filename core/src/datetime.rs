@@ -21,8 +21,8 @@ pub fn wubi_formats(code: &str, now: &LocalTime) -> Vec<String> {
     let date = format!("{:04}-{:02}-{:02}", now.year, now.month, now.day);
     let time = format!("{:02}:{:02}:{:02}", now.hour, now.minute, now.second);
     match code {
-        "jfuj" => vec![format!("{date} {time}"), date, time],
-        "jjad" => vec![date],
+        "jfuj" | "gmdh" => vec![format!("{date} {time}"), date, time],
+        "jjad" | "wygd" | "wyjj" | "ivjj" => vec![date],
         "jtgd" | "uegd" | "jegd" | "rggd" => {
             let mut y = now.year;
             let mut m = now.month;
@@ -135,6 +135,9 @@ mod tests {
         t.year = 2026; t.month = 12; t.day = 31;
         assert_eq!(wubi_formats("jegd", &t), ["2027-01-01"]);
         assert_eq!(wubi_formats("jjad", &t), ["2026-12-31"]);
+        for code in ["wygd", "wyjj", "ivjj"] {
+            assert_eq!(wubi_formats(code, &t), ["2026-12-31"]);
+        }
         assert_eq!(wubi_formats("rggd", &t), ["2027-01-02"]);
         t.year = 2024; t.month = 2; t.day = 28;
         assert_eq!(wubi_formats("rggd", &t), ["2024-03-01"]);

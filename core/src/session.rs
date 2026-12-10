@@ -636,6 +636,8 @@ pub struct Candidate {
     pub emoji: String,
     /// 候选后面的小字（不上屏）：五笔逐码提示还要打的码、z 临时拼音反查的五笔码；没有为空。
     pub comment: String,
+    /// 五笔日期时间的稳定格式编号，显示文本本身不用于学习。
+    pub wubi_datetime_format: Option<u8>,
 }
 
 impl Candidate {
@@ -3408,6 +3410,23 @@ impl<'e> Session<'e> {
             self.cursor = 0;
             self.expanded = false;
             self.grid_cursor = 0;
+        } else if self.wubi_code() && crate::learn::wubi_datetime_key(self.remaining()).is_some() {
+            // 保持选中位置不变，同时让已经展开的日期时间候选跟随时钟更新。
+            if let Some(now) = (self.clock)() {
+                let formats = crate::datetime::wubi_formats(self.remaining(), &now);
+                let mut changed = false;
+                for candidate in &mut self.candidates {
+                    if let Some(format) = candidate.wubi_datetime_format {
+                        let text = &formats[usize::from(format - 1)];
+                        if candidate.text != *text {
+                            candidate.text = text.clone();
+                            candidate.commit = text.clone();
+                            changed = true;
+                        }
+                    }
+                }
+                if changed { self.generation += 1; }
+            }
         }
         &self.candidates
     }
@@ -3496,8 +3515,7 @@ impl<'e> Session<'e> {
 
     /// 五笔码的候选：自定义编码（用户定义的排最前）、码正好对上的码表词（码表的顺序），
     /// 再是 emoji 推荐（不占重码的码位），最后是逐码提示（以这个码开头的更长的码的词，后面带还要打的码）。
-    /// 日期时间不在这里出：rq、sj 都是五笔码，日期、时间、星期的码又是四码唯一、一打就上屏了；
-    /// 要日期时间打 z 临时拼音（zriqi）。
+    /// 特定五笔码另给动态日期时间候选，选用的格式按编码记住。
     fn wubi_candidates(&self, engine: &Engine, code: &str) -> Vec<Candidate> {
         let len = code.len();
         let candidate = |text: String, comment: String| Candidate {
@@ -3551,6 +3569,25 @@ impl<'e> Session<'e> {
             all.extend(emoji);
         }
         all.extend(longer);
+        if crate::learn::wubi_datetime_key(code).is_some() {
+            if let Some(now) = (self.clock)() {
+                let preferred = engine.wubi_datetime_format(code);
+                let mut formats: Vec<Candidate> = crate::datetime::wubi_formats(code, &now).into_iter().enumerate().map(|(index, text)| {
+                    let mut c = Candidate::plain(text, len);
+                    c.wubi_datetime_format = Some(index as u8 + 1);
+                    c
+                }).collect();
+                if let Some(format) = preferred {
+                    let chosen = formats.remove(usize::from(format - 1));
+                    all.insert(0, chosen);
+                    let at = 3.min(all.len());
+                    all.splice(at..at, formats);
+                } else {
+                    let at = 2.min(all.len());
+                    all.splice(at..at, formats);
+                }
+            }
+        }
         all
     }
 
@@ -3747,6 +3784,12 @@ impl<'e> Session<'e> {
             }
             CandidateKind::Plain if chosen.consumed >= remaining => {
                 let text = self.selected_text() + &chosen.text;
+                if let (Some(engine), Some(format)) = (self.engine, chosen.wubi_datetime_format) {
+                    if !self.sensitive() {
+                        engine.set_wubi_datetime_format(self.remaining(), format);
+                        self.learned = true;
+                    }
+                }
                 self.finish(text);
                 self.set_last_choice(chosen, index);
             }

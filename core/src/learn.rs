@@ -37,6 +37,19 @@ pub const PAIR_BONUS_CAP: f64 = 6.0;
 /// 留这个上限是防着文件无止境地长（每次存盘整份重写，载入也整份读进内存）。
 pub const MAX_WORDS: usize = 20_000;
 
+/// 日期时间偏好使用独立的历史记录行，键仅在内存中使用。
+pub fn wubi_datetime_key(code: &str) -> Option<&'static str> {
+    match code {
+        "jfuj" => Some("\0wubi-datetime-jfuj"),
+        "jjad" => Some("\0wubi-datetime-jjad"),
+        "jtgd" => Some("\0wubi-datetime-jtgd"),
+        "uegd" => Some("\0wubi-datetime-uegd"),
+        "jegd" => Some("\0wubi-datetime-jegd"),
+        "rggd" => Some("\0wubi-datetime-rggd"),
+        _ => None,
+    }
+}
+
 /// 最多存这么多条搭配（`p` 行），同上。搭配比词多（一两周约六千条），上限给到两倍。
 pub const MAX_PAIRS: usize = 40_000;
 
@@ -410,9 +423,18 @@ pub fn history_text_with(
     let one_column = |s: &str| !s.is_empty() && !s.contains(['\t', '\n', '\r']);
     let clean = |s: &str| one_column(s) && !plain_ascii(s);
     let live = |e: &HistoryEntry| decayed(*e, now_ms) >= PRUNE_HEAT;
+    for code in ["jfuj", "jjad", "jtgd", "uegd", "jegd", "rggd"] {
+        if let Some(entry) = history.get(wubi_datetime_key(code).unwrap()) {
+            let format = entry.count as u8;
+            let max = if code == "jfuj" { 3 } else { 1 };
+            if (1..=max).contains(&format) && entry.count == f64::from(format) {
+                out.push_str(&format!("d\t{code}\t{format}\t{}\n", entry.last_used_ms));
+            }
+        }
+    }
     let words = words
         .iter()
-        .filter(|(w, e)| clean(w) && live(e))
+        .filter(|(w, e)| !w.starts_with('\0') && clean(w) && live(e))
         .map(|(w, e)| (w, *e))
         .collect();
     let mut words = kept_for_save(words, now_ms, MAX_WORDS);
@@ -633,6 +655,17 @@ pub fn load_history_with<P: AsRef<Path>>(
             })
         };
         match parts.as_slice() {
+            ["d", code, format, last] => {
+                if let (Ok(format), Ok(last_used_ms)) = (format.parse::<u8>(), last.parse::<u64>()) {
+                    if let Some(key) = wubi_datetime_key(code) {
+                        let max = if *code == "jfuj" { 3 } else { 1 };
+                        if (1..=max).contains(&format) && words.get(key).map_or(true, |old| last_used_ms > old.last_used_ms) {
+                            words.insert(key.to_string(), HistoryEntry { count: f64::from(format), last_used_ms });
+                            loaded += 1;
+                        }
+                    }
+                }
+            }
             ["w", word, count, last] if !word.is_empty() && !plain_ascii(word) => {
                 if let Some(e) = entry(count, last) {
                     let newer = words.get(*word).map_or(true, |old| e.last_used_ms > old.last_used_ms);

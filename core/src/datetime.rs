@@ -16,6 +16,43 @@ pub struct LocalTime {
     pub weekday: u32,
 }
 
+/// 生成五笔日期时间候选；日期按本地日历跨月、跨年计算，不按秒数偏移。
+pub fn wubi_formats(code: &str, now: &LocalTime) -> Vec<String> {
+    let date = format!("{:04}-{:02}-{:02}", now.year, now.month, now.day);
+    let time = format!("{:02}:{:02}:{:02}", now.hour, now.minute, now.second);
+    match code {
+        "jfuj" => vec![format!("{date} {time}"), date, time],
+        "jjad" => vec![date],
+        "jtgd" | "uegd" | "jegd" | "rggd" => {
+            let mut y = now.year;
+            let mut m = now.month;
+            let mut d = now.day;
+            let steps: i32 = match code { "uegd" => -2, "jtgd" => -1, "rggd" => 2, _ => 1 };
+            fn days(y: i32, m: u32) -> u32 {
+                match m {
+                    2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+                    2 => 28,
+                    4 | 6 | 9 | 11 => 30,
+                    _ => 31,
+                }
+            }
+            for _ in 0..steps.abs() {
+                if steps < 0 {
+                    if d > 1 { d -= 1; } else {
+                        if m == 1 { y -= 1; m = 12; } else { m -= 1; }
+                        d = days(y, m);
+                    }
+                } else if d < days(y, m) { d += 1; } else {
+                    d = 1;
+                    if m == 12 { y += 1; m = 1; } else { m += 1; }
+                }
+            }
+            vec![format!("{y:04}-{m:02}-{d:02}")]
+        }
+        _ => Vec::new(),
+    }
+}
+
 const WEEKDAYS: [&str; 7] = ["日", "一", "二", "三", "四", "五", "六"];
 
 /// 触发词本身是哪个词（riqi -> 日期）：日期时间的写法挂在它后面，它要排第一。英文触发词没有。
@@ -82,6 +119,25 @@ mod tests {
             second: 1,
             weekday: 2,
         }
+    }
+
+    #[test]
+    fn wubi_relative_dates_cross_month_year_and_leap_days() {
+        let mut t = now();
+        t.year = 2024; t.month = 3; t.day = 1;
+        assert_eq!(wubi_formats("jtgd", &t), ["2024-02-29"]);
+        assert_eq!(wubi_formats("uegd", &t), ["2024-02-28"]);
+        t.year = 2026; t.month = 1; t.day = 1;
+        assert_eq!(wubi_formats("jtgd", &t), ["2025-12-31"]);
+        assert_eq!(wubi_formats("uegd", &t), ["2025-12-30"]);
+        t.year = 2100; t.month = 3; t.day = 1;
+        assert_eq!(wubi_formats("jtgd", &t), ["2100-02-28"]);
+        t.year = 2026; t.month = 12; t.day = 31;
+        assert_eq!(wubi_formats("jegd", &t), ["2027-01-01"]);
+        assert_eq!(wubi_formats("jjad", &t), ["2026-12-31"]);
+        assert_eq!(wubi_formats("rggd", &t), ["2027-01-02"]);
+        t.year = 2024; t.month = 2; t.day = 28;
+        assert_eq!(wubi_formats("rggd", &t), ["2024-03-01"]);
     }
 
     #[test]

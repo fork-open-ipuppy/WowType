@@ -2701,6 +2701,95 @@ fn wubi_config() -> Config {
     Config { wubi: true, ..Config::default() }
 }
 
+fn next_day_time() -> Option<LocalTime> {
+    Some(LocalTime { year: 2026, month: 11, day: 12, hour: 11, minute: 21, second: 31, weekday: 4 })
+}
+
+#[test]
+fn wubi_jfuj_datetime_formats_and_persistent_preference() {
+    let engine = wubi_engine();
+    engine.set_wubi(Some(Arc::new(wowtype_core::wubi::WubiTable::from_tsv_str(
+        "jfuj\t时间\t100\njfuj\t时候\t90\n",
+    ).unwrap())));
+    let mut session = wubi_with(engine, wubi_config());
+    type_keys(&mut session, "jfuj");
+    assert_eq!(&texts(&mut session)[..5], ["时间", "时候", "2026-11-11 10:20:30", "2026-11-11", "10:20:30"]);
+    let chosen = type_keys(&mut session, "4");
+    assert_eq!(chosen.commit.as_deref(), Some("2026-11-11"));
+    assert!(chosen.learned);
+    session.set_clock(next_day_time);
+    type_keys(&mut session, "jfuj");
+    assert_eq!(texts(&mut session)[0], "2026-11-12");
+    assert_eq!(type_keys(&mut session, "<sp>").commit.as_deref(), Some("2026-11-12"));
+
+    let path = std::env::temp_dir().join(format!("wowtype-jfuj-{}.tsv", std::process::id()));
+    engine.save_history(&path).unwrap();
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("d\tjfuj\t2\t"));
+    assert!(!saved.contains("2026-11-11"));
+    let other = wubi_engine();
+    other.load_history(&path).unwrap();
+    assert_eq!(other.wubi_datetime_format("jfuj"), Some(2));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn wubi_jfuj_updates_time_without_retyping() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static NEXT_DAY: AtomicBool = AtomicBool::new(false);
+    fn clock() -> Option<LocalTime> {
+        if NEXT_DAY.load(Ordering::Relaxed) { next_day_time() } else { fixed_time() }
+    }
+    NEXT_DAY.store(false, Ordering::Relaxed);
+    let engine = wubi_engine();
+    let mut session = wubi_with(engine, wubi_config());
+    session.set_clock(clock);
+    type_keys(&mut session, "jfuj");
+    assert!(texts(&mut session).contains(&"2026-11-11 10:20:30".into()));
+    NEXT_DAY.store(true, Ordering::Relaxed);
+    assert!(texts(&mut session).contains(&"2026-11-12 11:21:31".into()));
+}
+
+#[test]
+fn wubi_datetime_in_password_field_does_not_learn() {
+    use wowtype_core::session::key_hints::NO_LEARN;
+    let engine = wubi_engine();
+    let mut session = wubi_with(engine, wubi_config());
+    let secret = |key: Key| Key { hints: NO_LEARN, ..key };
+    type_keys_with(&mut session, "jfuj", secret);
+    let index = session.candidates().iter().position(|c| c.wubi_datetime_format == Some(2)).unwrap();
+    let frame = session.choose(index);
+    assert_eq!(frame.commit.as_deref(), Some("2026-11-11"));
+    assert!(!frame.learned);
+    assert_eq!(engine.wubi_datetime_format("jfuj"), None);
+}
+
+#[test]
+fn wubi_relative_dates_appear_third_and_remember_each_code() {
+    let engine = wubi_engine();
+    engine.set_wubi(Some(Arc::new(wowtype_core::wubi::WubiTable::from_tsv_str(
+        "jjad\t日期\t100\njjad\t昌茂\t90\njtgd\t昨天\t100\njtgd\t昨日\t90\nuegd\t前天\t100\nuegd\t前日\t90\njegd\t明天\t100\njegd\t明日\t90\nrggd\t后天\t100\nrggd\t皇天\t90\n",
+    ).unwrap())));
+    for (code, expected) in [("jjad", "2026-11-11"), ("jtgd", "2026-11-10"), ("uegd", "2026-11-09"), ("jegd", "2026-11-12"), ("rggd", "2026-11-13")] {
+        let mut session = wubi_with(engine, wubi_config());
+        type_keys(&mut session, code);
+        assert_eq!(texts(&mut session)[2], expected, "{code}");
+        assert_eq!(type_keys(&mut session, "3").commit.as_deref(), Some(expected));
+        session.set_clock(next_day_time);
+        type_keys(&mut session, code);
+        let next = match code { "jjad" => "2026-11-12", "jtgd" => "2026-11-11", "uegd" => "2026-11-10", "jegd" => "2026-11-13", _ => "2026-11-14" };
+        assert_eq!(texts(&mut session)[0], next, "{code}");
+    }
+    let path = std::env::temp_dir().join(format!("wowtype-relative-{}.tsv", std::process::id()));
+    engine.save_history(&path).unwrap();
+    let saved = std::fs::read_to_string(&path).unwrap();
+    for code in ["jjad", "jtgd", "uegd", "jegd", "rggd"] { assert!(saved.contains(&format!("d\t{code}\t1\t"))); }
+    let other = wubi_engine();
+    other.load_history(&path).unwrap();
+    for code in ["jjad", "jtgd", "uegd", "jegd", "rggd"] { assert_eq!(other.wubi_datetime_format(code), Some(1)); }
+    let _ = std::fs::remove_file(path);
+}
+
 fn wubi_with(engine: &'static Engine, config: Config) -> Session<'static> {
     let mut session = with(engine);
     session.configure(config);
@@ -2932,14 +3021,14 @@ fn wubi_arrow_keys_pick_candidates_even_in_caret_mode() {
 
 #[test]
 fn wubi_extras_do_not_move_code_slots() {
-    // 日期、时间、星期的码都是四码唯一，一打就上屏，不出写法（要写法用 zriqi）
+    // 日期码即使在码表里唯一，也要等待用户选择日期候选。
     let mut session = wubi_session();
-    assert_eq!(type_keys(&mut session, "jjad").commit.as_deref(), Some("日期"));
+    assert_eq!(type_keys(&mut session, "jjad").commit, None);
     let mut session = wubi_with(wubi_engine(), Config { wubi_auto_commit: false, ..wubi_config() });
     type_keys(&mut session, "jjad");
     let all = texts(&mut session);
     assert_eq!(all[0], "日期");
-    assert!(!all.iter().any(|t| t.contains("2026")), "{all:?}");
+    assert!(all.contains(&"2026-11-11".to_string()), "{all:?}");
     // emoji 推荐跟在码对上的候选后面，不算进「唯一」
     let mut session = wubi_with(wubi_engine(), Config { wubi_auto_commit: false, ..wubi_config() });
     type_keys(&mut session, "gany");

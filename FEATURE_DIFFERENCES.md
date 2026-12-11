@@ -2,7 +2,7 @@
 
 本文记录当前分支相对 [官方 WowType](https://github.com/Gloridust/WowType) 的新增功能和修复，方便使用和后续向官方提交改动。
 
-对照基准：官方 `main` 的 `ac5b98ba`（版本 0.7.18）；当前分支为 `codex/wubi-frequency-learning`。官方仓库或本分支更新后，应重新核对本文。
+对照基准：官方 `main` 的 `ac5b98ba`（版本 0.7.18）；本仓库主要开发分支为 `master`。官方仓库或本分支更新后，应重新核对本文。
 
 ## 新增功能
 
@@ -38,8 +38,14 @@
 ### macOS：独立开发版安装包
 
 - 新增 `macos/build-dev.sh`，可构建与正式版使用不同 bundle ID 的 `WowType Dev` 安装包。开发版提供一个输入源，在 WowType 设置中切换拼音和五笔。
+- 正式版使用 `BasicWowType` 名称及 `com.withqq.input.BasicWowType` bundle ID，开发版使用 `com.withqq.input.BasicWowType.Dev`；两者与上游输入源区分，用户数据仍共享。
 - 支持从本机正式版资源或指定数据目录准备词库；开发版和正式版共享用户数据目录。
 - 构建方法、版本号规则及注意事项见仓库内的 [开发包技能说明](.agents/skills/wowtype-dev-package/SKILL.md)。开发包默认未经 Apple 公证。
+
+### macOS：发布和更新
+
+- 手动运行 GitHub Actions 可构建同时支持 Apple Silicon 和 Intel 的 BasicWowType 安装包，并发布到本仓库 Releases；发布步骤见 [发布 skill](.agents/skills/basicwowtype-release/SKILL.md)。
+- 正式版可检查本仓库的发布、下载并校验安装包，再交给系统安装器更新。开发版不自动安装正式版更新。
 
 ## 修复的问题
 

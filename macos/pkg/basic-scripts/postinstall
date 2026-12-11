@@ -1,0 +1,29 @@
+#!/bin/bash
+# 在登录用户的会话中登记开发版输入法。
+user=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || true)
+if [ "$(id -u)" -eq 0 ] && [ -n "$user" ] && [ "$user" != root ]; then
+  user_home=$(/usr/bin/dscl . -read "/Users/$user" NFSHomeDirectory | /usr/bin/sed 's/^NFSHomeDirectory: //')
+  uid=$(id -u "$user")
+  as_user() { /bin/launchctl asuser "$uid" /usr/bin/sudo -u "$user" "$@"; }
+else
+  user_home=$HOME
+  as_user() { "$@"; }
+fi
+app="$user_home/Library/Input Methods/BasicWowType.app"
+bin="$app/Contents/MacOS/WowType"
+[ -x "$bin" ] || exit 0
+/usr/bin/xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
+if [ -n "$user" ] && [ "$user" != root ]; then
+  /usr/bin/pkill -u "$user" -f '/BasicWowType.app/Contents/MacOS/WowType$' 2>/dev/null || true
+fi
+as_user "$bin" --register || echo 'BasicWowType: 输入源登记失败，将继续尝试启用。'
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if as_user "$bin" --enable && as_user "$bin" --select; then
+    # 重新加载菜单项，和正式版安装流程一致。
+    as_user /usr/bin/killall TextInputMenuAgent 2>/dev/null || true
+    exit 0
+  fi
+  sleep 1
+done
+echo 'BasicWowType: 输入源未能自动启用或切换，请在系统设置中检查；必要时注销后重新登录。'
+exit 0

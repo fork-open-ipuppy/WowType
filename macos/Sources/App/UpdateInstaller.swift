@@ -12,12 +12,12 @@ import Foundation
 enum UpdateInstaller {
     /// 上次查的时间和那时最新的 tag（AppUpdate.State）：输入法和设置窗口共用
     static func stateFile(in supportDir: URL) -> URL {
-        supportDir.appendingPathComponent("update-state")
+        supportDir.appendingPathComponent(Installer.isBasic ? "update-state-basic" : "update-state")
     }
 
     /// 下载的安装包、installer 的输出和结果放这里
     static func folder(in supportDir: URL) -> URL {
-        supportDir.appendingPathComponent("update", isDirectory: true)
+        supportDir.appendingPathComponent(Installer.isBasic ? "update-basic" : "update", isDirectory: true)
     }
 
     static func resultFile(in supportDir: URL) -> URL {
@@ -29,12 +29,16 @@ enum UpdateInstaller {
     }
 
     static var releasesPage: URL {
-        URL(string: AppUpdate.releasesPage)!
+        URL(string: Installer.isBasic ? "https://github.com/fork-open-ipuppy/WowType/releases" : AppUpdate.releasesPage)!
     }
 
     /// 这个版本的发布页；tag 拼不成网址时是总的发布页
     static func releasePage(tag: String) -> URL {
-        URL(string: AppUpdate.releasesPage + "/tag/" + tag) ?? releasesPage
+        releasesPage.appendingPathComponent("tag").appendingPathComponent(tag)
+    }
+
+    static func version(tag: String) -> String? {
+        Installer.isBasic ? AppUpdate.basicVersion(tag: tag) : AppUpdate.version(tag: tag)
     }
 
     static func readState(supportDir: URL) -> AppUpdate.State {
@@ -48,8 +52,26 @@ enum UpdateInstaller {
     /// 问 GitHub 最新正式版（beta：Beta 计划开着，预发布也算），查到了记进 update-state（输入法菜单、下一次检查用）。
     /// 会等网络，在后台线程上调。
     static func fetchLatest(supportDir: URL, beta: Bool = false) throws -> LexiconPackInstaller.Release {
-        let release = try beta ? LexiconPackInstaller.fetchNewest() : LexiconPackInstaller.fetchLatest()
-        guard AppUpdate.version(tag: release.tag) != nil else {
+        let release: LexiconPackInstaller.Release
+        if Installer.isBasic {
+            // fork 可能同时含有其他类型的 Release，只选 BasicWowType 的标签。
+            let url = URL(string: "https://api.github.com/repos/fork-open-ipuppy/WowType/releases?per_page=100")!
+            let data = try LexiconPackInstaller.get(url, timeout: 20)
+            guard let list = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                throw PackError("发布页的内容看不懂")
+            }
+            let listed = list.map {
+                AppUpdate.Listed(tag: $0["tag_name"] as? String ?? "", prerelease: $0["prerelease"] as? Bool ?? false,
+                                 draft: $0["draft"] as? Bool ?? false)
+            }
+            guard let index = AppUpdate.pickNewestBasic(listed, includePrereleases: beta) else {
+                throw PackError("没有找到 BasicWowType 的发布版本")
+            }
+            release = LexiconPackInstaller.release(list[index])
+        } else {
+            release = try beta ? LexiconPackInstaller.fetchNewest() : LexiconPackInstaller.fetchLatest()
+        }
+        guard version(tag: release.tag) != nil else {
             throw PackError("发布页上的版本号看不懂：\(release.tag)")
         }
         writeState(AppUpdate.State(checked: Int64(Date().timeIntervalSince1970), latest: release.tag),
@@ -61,10 +83,10 @@ enum UpdateInstaller {
     /// 断了再点接着下）。校验不过删掉、抛错。在后台线程上调。
     static func download(_ release: LexiconPackInstaller.Release, supportDir: URL, control: DownloadControl,
                          progress: @escaping (Int64, Int64) -> Void) throws -> URL {
-        guard let version = AppUpdate.version(tag: release.tag) else {
+        guard let version = version(tag: release.tag) else {
             throw PackError("发布页上的版本号看不懂：\(release.tag)")
         }
-        let name = AppUpdate.packageName(version: version)
+        let name = Installer.isBasic ? AppUpdate.basicPackageName(version: version) : AppUpdate.packageName(version: version)
         guard let pkgURL = release.assets[name] else {
             throw PackError("\(release.tag) 的发布页上没有 macOS 安装包 \(name)")
         }
@@ -101,8 +123,6 @@ enum UpdateInstaller {
         printf '%s\\n' "$code" >"$result.tmp" && /bin/mv -f "$result.tmp" "$result"
         /bin/sleep 1
         if ! /bin/kill -0 "$watcher" 2>/dev/null; then
-          new="$HOME/Library/Input Methods/WowType.app"
-          if [ -d "$new" ]; then app=$new; fi
           /usr/bin/open -n "$app" --args --settings general
         fi
         """

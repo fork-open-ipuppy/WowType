@@ -119,7 +119,7 @@ private struct Sidebar: View {
                     .resizable()
                     .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("WowType").font(.system(size: 17, weight: .heavy))
+                    Text(Installer.isBasic ? "BasicWowType" : "WowType").font(.system(size: 17, weight: .heavy))
                     Text("设置").font(.caption).foregroundColor(.secondary)
                 }
             }
@@ -289,7 +289,7 @@ private struct GeneralPage: View {
                       selection: $model.config.settingsAccent,
                       options: WowtypeConfig.accentPresets.map { ($0.name, $0.value) })
         }
-        UpdateGroup(model: model, updater: model.updater)
+        if !Installer.isBasicDev { UpdateGroup(model: model, updater: model.updater) }
         PrefGroup("帮助") {
             ExpanderRow(title: "小技巧") {
                 ActionRow(title: "简拼", subtitle: "bjdx → 北京大学，zhch → 支持")
@@ -317,7 +317,7 @@ private struct GeneralPage: View {
                 Image(systemName: "doc.on.clipboard").foregroundColor(.secondary)
             }
             RowDivider()
-            ActionRow(title: "卸载 WowType", subtitle: "自定义词、学到的词和设置会留着",
+            ActionRow(title: Installer.isBasic ? "卸载 BasicWowType" : "卸载 WowType", subtitle: "自定义词、学到的词和设置会留着",
                       action: { model.confirmUninstall() }) {
                 Image(systemName: "trash").foregroundColor(.secondary)
             }
@@ -342,7 +342,7 @@ private struct UpdateGroup: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        PrefGroup("更新", info: "从 GitHub 发布页下载这台 Mac 的安装包（WowType-<版本>-macos.pkg），按同一页的 SHA256SUMS 校验，"
+        PrefGroup("更新", info: "从 GitHub 发布页下载安装包，按同一页的 SHA256SUMS 校验，"
                   + "再交给系统的安装器只装给你自己，不要管理员密码。装的时候输入法和设置窗口会重启一下，装好后设置窗口自动重新打开。\n\n"
                   + "自动检查：输入法每天最多查一次，有新版本时菜单栏的输入法菜单里多一项；打开设置窗口时也查。",
                   links: [("发布页", UpdateInstaller.releasesPage)]) {

@@ -60,7 +60,7 @@ path = app / 'Contents/Info.plist'
 with path.open('rb') as f:
     info = plistlib.load(f)
 old = 'io.github.gloridust.inputmethod.WowType'
-new = old + '.Dev'
+new = 'com.withqq.input.BasicWowType.Dev'
 def replace(value):
     if isinstance(value, str): return value.replace(old, new)
     if isinstance(value, list): return [replace(item) for item in value]
@@ -85,11 +85,11 @@ pkgbuild --analyze --root "$work/root" "$work/component.plist" >/dev/null
 plutil -replace 0.BundleIsRelocatable -bool NO "$work/component.plist"
 plutil -replace 0.BundleIsVersionChecked -bool NO "$work/component.plist"
 pkgbuild --quiet --root "$work/root" --component-plist "$work/component.plist" \
-  --identifier io.github.gloridust.inputmethod.WowType.Dev.pkg --version "$version" \
+  --identifier com.withqq.input.BasicWowType.Dev.pkg --version "$version" \
   --install-location '/Library/Input Methods' --scripts macos/pkg/dev-scripts "$work/WowType-Dev-component.pkg"
 sed -e "s/@VERSION@/$version/g" \
     -e 's/WowType-component.pkg/WowType-Dev-component.pkg/g' \
-    -e 's/io.github.gloridust.inputmethod.WowType.pkg/io.github.gloridust.inputmethod.WowType.Dev.pkg/g' \
+    -e 's/io.github.gloridust.inputmethod.WowType.pkg/com.withqq.input.BasicWowType.Dev.pkg/g' \
     -e 's/<title>WowType /<title>WowType Dev /' \
     -e 's/title="WowType"/title="WowType Dev"/' macos/pkg/distribution.xml > "$work/distribution.xml"
 productbuild --quiet --distribution "$work/distribution.xml" --package-path "$work" \

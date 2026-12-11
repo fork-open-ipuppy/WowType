@@ -25,6 +25,37 @@ public enum AppUpdate {
         "WowType-\(version)-macos.pkg"
     }
 
+    /// BasicWowType 的发布标签和上游不同，只接受数字版本，避免误认其他项目的发布。
+    public static func basicVersion(tag: String) -> String? {
+        guard tag.hasPrefix("basic-v") else { return nil }
+        let version = String(tag.dropFirst("basic-v".count))
+        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else {
+            return nil
+        }
+        return version
+    }
+
+    public static func basicPackageName(version: String) -> String {
+        "BasicWowType-\(version)-macos.pkg"
+    }
+
+    public static func pickNewestBasic(_ releases: [Listed], includePrereleases: Bool) -> Int? {
+        var best: Int?
+        for (index, release) in releases.enumerated() where !release.draft && (includePrereleases || !release.prerelease) {
+            guard let version = basicVersion(tag: release.tag) else { continue }
+            guard let previous = best, let previousVersion = basicVersion(tag: releases[previous].tag) else {
+                best = index
+                continue
+            }
+            let comparison = LexiconPack.compareVersions(version, previousVersion)
+            if comparison > 0 || (comparison == 0 && releases[previous].prerelease && !release.prerelease) {
+                best = index
+            }
+        }
+        return best
+    }
+
     /// 正式版的版本号（数字开头，0.4.0 这样）；开发时编出来的是 dev
     public static func isRelease(_ version: String) -> Bool {
         guard let first = version.unicodeScalars.first else { return false }

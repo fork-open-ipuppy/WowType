@@ -702,7 +702,7 @@ final class AppState: NSObject {
     /// 开发版（dev）、测试（设了 WOWTYPE_DATA_DIR）不查。
     func checkUpdateIfDue() {
         let uptime = ProcessInfo.processInfo.systemUptime
-        guard config.checkUpdate, !updateChecking, uptime >= nextUpdateLook, AppUpdate.isRelease(appVersion),
+        guard !Installer.isBasicDev, config.checkUpdate, !updateChecking, uptime >= nextUpdateLook, AppUpdate.isRelease(appVersion),
               ProcessInfo.processInfo.environment["WOWTYPE_DATA_DIR"] == nil
         else { return }
         nextUpdateLook = uptime + 3600
@@ -766,7 +766,7 @@ final class AppState: NSObject {
     }
 
     private func noteLatest(_ tag: String) {
-        availableUpdate = AppUpdate.version(tag: tag).flatMap { AppUpdate.isNewer($0, than: appVersion) ? $0 : nil }
+        availableUpdate = UpdateInstaller.version(tag: tag).flatMap { AppUpdate.isNewer($0, than: appVersion) ? $0 : nil }
     }
 
     /// 上屏里有学到的选词（Composer.onCommit 只在 frame->learned 时调）。

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# 检查发布包中的输入源标识、名称、通用二进制和签名，不安装到系统。
+set -euo pipefail
+pkg=${1:?用法：macos/check-basic-package.sh 安装包.pkg}
+work=$(mktemp -d "${TMPDIR:-/tmp}/basicwowtype-check.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+pkgutil --expand-full "$pkg" "$work/expanded"
+app=$(find "$work/expanded" -type d -name BasicWowType.app -print -quit)
+[[ -n "$app" ]] || { echo '安装包中缺少 BasicWowType.app' >&2; exit 1; }
+bin="$app/Contents/MacOS/WowType"
+archs=$(lipo -archs "$bin")
+for arch in arm64 x86_64; do
+  [[ " $archs " == *" $arch "* ]] || { echo "安装包缺少 $arch 架构" >&2; exit 1; }
+done
+codesign --verify --strict "$app"
+python3 - "$app" <<'PY'
+import plistlib, sys
+from pathlib import Path
+app = Path(sys.argv[1])
+with (app / 'Contents/Info.plist').open('rb') as f:
+    info = plistlib.load(f)
+bundle = 'com.withqq.input.BasicWowType'
+assert info['CFBundleIdentifier'] == bundle
+assert info['CFBundleName'] == info['CFBundleDisplayName'] == 'BasicWowType'
+modes = info['ComponentInputModeDict']
+assert modes['tsVisibleInputModeOrderedArrayKey'] == [bundle + '.Hans']
+assert modes['tsInputModeListKey'][bundle + '.Hans']['TISInputSourceID'] == bundle + '.Hans'
+for locale in ('zh-Hans', 'en'):
+    text = (app / 'Contents/Resources' / (locale + '.lproj') / 'InfoPlist.strings').read_text()
+    assert f'"{bundle}.Hans" = "BasicWowType";' in text
+print('输入源名称和标识正确')
+PY
+WOWTYPE_DATA_DIR="$work/user-data" "$bin" --selftest
+codesign --verify --strict "$app"
+echo 'BasicWowType 安装包检查通过（arm64 + x86_64）'

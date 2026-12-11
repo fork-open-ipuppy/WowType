@@ -188,7 +188,7 @@ final class UpdateModel: ObservableObject {
 
     /// 发布页上最新正式版的版本号（查过才有）
     var latestVersion: String? {
-        release.flatMap { AppUpdate.version(tag: $0.tag) }
+        release.flatMap { UpdateInstaller.version(tag: $0.tag) }
     }
 
     var hasUpdate: Bool {

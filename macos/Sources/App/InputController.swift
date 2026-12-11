@@ -322,7 +322,8 @@ class WowTypeInputController: IMKInputController {
 
     override func menu() -> NSMenu! {
         let menu = NSMenu()
-        let item = NSMenuItem(title: "WowType \(appVersion)", action: nil, keyEquivalent: "")
+        let name = Installer.isBasic ? "BasicWowType" : "WowType"
+        let item = NSMenuItem(title: "\(name) \(appVersion)", action: nil, keyEquivalent: "")
         item.isEnabled = false
         menu.addItem(item)
         if AppState.shared.config.checkUpdate, let version = AppState.shared.availableUpdate {
@@ -333,7 +334,7 @@ class WowTypeInputController: IMKInputController {
         }
         menu.addItem(.separator())
         // 设置窗口是另一个进程（SettingsApp）；直接改文件的入口在设置窗口的「文件」菜单里
-        for (title, action) in [("WowType 设置…", #selector(openSettings)),
+        for (title, action) in [("\(name) 设置…", #selector(openSettings)),
                                 ("自定义词…", #selector(openCustomWords)),
                                 ("设置互译 API Key…", #selector(editTranslateKey)),
                                 ("打开数据目录", #selector(openDataFolder))] {

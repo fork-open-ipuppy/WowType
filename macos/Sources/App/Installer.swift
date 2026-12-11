@@ -8,6 +8,8 @@ import Foundation
 
 enum Installer {
     static let bundleID = Bundle.main.bundleIdentifier ?? "io.github.gloridust.inputmethod.WowType"
+    static var isBasic: Bool { bundleID == "com.withqq.input.BasicWowType" }
+    static var isBasicDev: Bool { bundleID == "com.withqq.input.BasicWowType.Dev" }
     static var modeID: String { bundleID + ".Hans" }
 
     static func register() -> Bool {
@@ -98,6 +100,13 @@ enum Installer {
     /// 装好的 WowType.app：现在跑的这个（在「Input Methods」目录里才算，构建目录里的不删），
     /// 和 ~/Library/Input Methods 里的那个
     static func installedApps() -> [URL] {
+        if isBasic || isBasicDev {
+            let me = Bundle.main.bundleURL.standardizedFileURL
+            let expected = isBasic ? "BasicWowType.app" : "WowType Dev.app"
+            guard me.lastPathComponent == expected,
+                  me.deletingLastPathComponent().lastPathComponent == "Input Methods" else { return [] }
+            return [me]
+        }
         var apps: [URL] = []
         let me = Bundle.main.bundleURL.standardizedFileURL
         if me.lastPathComponent == "WowType.app", me.deletingLastPathComponent().lastPathComponent == "Input Methods" {
@@ -148,7 +157,8 @@ enum Installer {
         if !problems.isEmpty {
             return (false, problems.joined(separator: "\n") + "\n可以在访达里手动删掉。用户数据还在 \(data)。")
         }
-        return (true, "已卸载 WowType。自定义词、学到的词和设置还在 \(data)，不要了可以手动删掉。"
+        let name = isBasic ? "BasicWowType" : (isBasicDev ? "WowType Dev" : "WowType")
+        return (true, "已卸载 \(name)。自定义词、学到的词和设置还在 \(data)，不要了可以手动删掉。"
                 + "输入法列表里还看得到 WowType 的话，注销重新登录一次就没了。")
     }
 }

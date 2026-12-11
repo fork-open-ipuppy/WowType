@@ -2462,6 +2462,18 @@ do {
 // MARK: 检查更新（AppUpdate）
 
 do {
+    check(AppUpdate.basicVersion(tag: "basic-v0.7.18.2") == "0.7.18.2"
+          && AppUpdate.basicVersion(tag: "v0.7.18") == nil
+          && AppUpdate.basicVersion(tag: "basic-v1..2") == nil
+          && AppUpdate.basicVersion(tag: "basic-v1/2") == nil, "BasicWowType 只接受自己的数字版本标签")
+    let basicReleases = [AppUpdate.Listed(tag: "v99.0"), AppUpdate.Listed(tag: "basic-v1.2"),
+                         AppUpdate.Listed(tag: "basic-v1.10"), AppUpdate.Listed(tag: "basic-v2.0", prerelease: true),
+                         AppUpdate.Listed(tag: "basic-v9.0", draft: true)]
+    check(AppUpdate.pickNewestBasic(basicReleases, includePrereleases: false) == 2
+          && AppUpdate.pickNewestBasic(basicReleases, includePrereleases: true) == 3,
+          "BasicWowType 更新忽略其他标签、草稿并按数字版本排序")
+    check(AppUpdate.basicPackageName(version: "1.2") == "BasicWowType-1.2-macos.pkg",
+          "BasicWowType 使用自己的安装包名称")
     check(AppUpdate.version(tag: "v0.4.1") == "0.4.1" && AppUpdate.version(tag: "0.4.1") == "0.4.1", "tag 去掉 v")
     check(AppUpdate.version(tag: "") == nil && AppUpdate.version(tag: "v") == nil && AppUpdate.version(tag: "v1/../x") == nil
           && AppUpdate.version(tag: "v1 2") == nil && AppUpdate.version(tag: "-1") == nil, "不像版本号的 tag 不认")

@@ -1,0 +1,8 @@
+#!/bin/bash
+# 只结束开发版输入法，避免误停正式版。
+user=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || true)
+if [ -n "$user" ] && [ "$user" != root ]; then
+  # 覆盖安装沿用同一个输入源，不停用它，避免安装期间丢失菜单中的输入法。
+  /usr/bin/pkill -u "$user" -f '/BasicWowType.app/Contents/MacOS/WowType$' 2>/dev/null || true
+fi
+exit 0

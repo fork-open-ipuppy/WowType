@@ -42,4 +42,4 @@ else
   WOWTYPE_DATA_DIR="$work/user-data" "$bin" --selftest
 fi
 codesign --verify --strict "$app"
-echo "BasicWowType 安装包检查通过（$archs）"
+echo "BasicWowType 安装包检查通过（${archs}）"

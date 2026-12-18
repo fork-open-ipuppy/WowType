@@ -1,5 +1,5 @@
 #!/bin/bash
-# 在登录用户的会话中登记开发版输入法。
+# 在登录用户的会话中登记正式版输入法。
 user=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || true)
 if [ "$(id -u)" -eq 0 ] && [ -n "$user" ] && [ "$user" != root ]; then
   user_home=$(/usr/bin/dscl . -read "/Users/$user" NFSHomeDirectory | /usr/bin/sed 's/^NFSHomeDirectory: //')
@@ -16,14 +16,28 @@ bin="$app/Contents/MacOS/WowType"
 if [ -n "$user" ] && [ "$user" != root ]; then
   /usr/bin/pkill -u "$user" -f '/BasicWowType.app/Contents/MacOS/WowType$' 2>/dev/null || true
 fi
-as_user "$bin" --register || echo 'BasicWowType: 输入源登记失败，将继续尝试启用。'
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if as_user "$bin" --enable && as_user "$bin" --select; then
-    # 重新加载菜单项，和正式版安装流程一致。
-    as_user /usr/bin/killall TextInputMenuAgent 2>/dev/null || true
+# 清除旧安装包留下的常驻任务，避免它持续抢占输入源。
+as_user /bin/launchctl remove com.withqq.inputmethod.BasicWowType.postinstall 2>/dev/null || true
+# 升级时保留已启用状态和用户正在使用的其他输入法。
+enabled_before=false
+as_user "$bin" --is-enabled && enabled_before=true
+as_user "$bin" --register || echo 'BasicWowType: 登记失败，将复查输入源。'
+# 和上游一致，登记后立即刷新菜单，避免切换失败时跳过刷新。
+as_user /usr/bin/killall TextInputMenuAgent 2>/dev/null || true
+for attempt in 1 2 3 4 5; do
+  if ! as_user "$bin" --is-enabled; then
+    as_user "$bin" --enable || echo "BasicWowType: 第 $attempt 次启用失败。"
+  fi
+  # 在新进程中确认系统已经保存状态，不能只看启用接口的返回值。
+  sleep 1
+  if as_user "$bin" --is-enabled; then
+    echo 'BasicWowType: 已确认输入源启用。'
+    if [ "$enabled_before" = false ]; then
+      as_user "$bin" --select || echo 'BasicWowType: 请从输入法菜单手动切换。'
+    fi
     exit 0
   fi
-  sleep 1
 done
-echo 'BasicWowType: 输入源未能自动启用或切换，请在系统设置中检查；必要时注销后重新登录。'
+echo 'BasicWowType: 未在已启用列表中找到输入源，请在键盘设置中添加。'
+as_user /usr/bin/open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension' 2>/dev/null || true
 exit 0

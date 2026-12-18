@@ -41,12 +41,21 @@ enum Installer {
         sources().first { string($0, kTISPropertyInputSourceID) == modeID }
     }
 
+    // 用系统实际启用列表复查，避免只看到 Hans 默认开启就报告成功。
+    static func isEnabled() -> Bool {
+        let filter = [kTISPropertyBundleID as String: bundleID] as CFDictionary
+        guard let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource] else {
+            return false
+        }
+        return list.contains { string($0, kTISPropertyInputSourceID) == modeID }
+    }
+
     static func enable() -> Bool {
         guard let source = mode() else {
             print("没找到输入源 \(modeID)：先 --register，可能要等几秒或重新登录")
             return false
         }
-        if bool(source, kTISPropertyInputSourceIsEnabled) {
+        if isBasic ? isEnabled() : bool(source, kTISPropertyInputSourceIsEnabled) {
             print("已经打开了")
             return true
         }

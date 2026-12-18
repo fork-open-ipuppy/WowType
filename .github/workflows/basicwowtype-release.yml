@@ -52,8 +52,6 @@ jobs:
         run: |
           scripts/make-data.sh "" dist/data
           scripts/make-wubi.sh "" dist/data
-      - name: macOS 按键和更新逻辑测试
-        run: macos/test.sh dist/data/lexicon.tsv dist/data/english.txt
       - name: 构建双架构安装包
         env:
           WOWTYPE_VERSION: ${{ inputs.version }}

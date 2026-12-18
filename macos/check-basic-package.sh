@@ -35,6 +35,11 @@ for locale in ('zh-Hans', 'en'):
     assert f'"{bundle}.Hans" = "BasicWowType";' in text
 print('输入源名称和标识正确')
 PY
-WOWTYPE_DATA_DIR="$work/user-data" "$bin" --selftest
+# Intel 构建机不能运行纯 arm64 产物，架构、签名和输入源检查仍须通过。
+if [[ $archs == arm64 && $(uname -m) == x86_64 ]]; then
+  echo 'Intel 主机无法执行 arm64 自检，请在 Apple Silicon 上复验安装包。'
+else
+  WOWTYPE_DATA_DIR="$work/user-data" "$bin" --selftest
+fi
 codesign --verify --strict "$app"
 echo "BasicWowType 安装包检查通过（$archs）"

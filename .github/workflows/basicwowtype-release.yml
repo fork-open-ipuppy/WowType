@@ -22,7 +22,8 @@ concurrency:
 jobs:
   package:
     name: 构建并发布 macOS 安装包
-    runs-on: ${{ inputs.arm_only && 'macos-15' || 'macos-15-intel' }}
+    # 在 Intel 上交叉编译，避免 ARM 托管机容量不足导致任务无法启动。
+    runs-on: macos-15-intel
     env:
       WOWTYPE_MACOS_ARCHS: ${{ inputs.arm_only && 'arm64' || 'arm64 x86_64' }}
     steps:

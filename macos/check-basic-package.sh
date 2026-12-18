@@ -19,7 +19,8 @@ from pathlib import Path
 app = Path(sys.argv[1])
 with (app / 'Contents/Info.plist').open('rb') as f:
     info = plistlib.load(f)
-bundle = 'com.withqq.input.BasicWowType'
+bundle = 'com.withqq.inputmethod.BasicWowType'
+assert '.inputmethod.' in bundle
 assert info['CFBundleIdentifier'] == bundle
 assert info['CFBundleName'] == info['CFBundleDisplayName'] == 'BasicWowType'
 modes = info['ComponentInputModeDict']

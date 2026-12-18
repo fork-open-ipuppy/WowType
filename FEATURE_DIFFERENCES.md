@@ -38,7 +38,7 @@
 ### macOS：独立开发版安装包
 
 - 新增 `macos/build-dev.sh`，可构建与正式版使用不同 bundle ID 的 `WowType Dev` 安装包。开发版提供一个输入源，在 WowType 设置中切换拼音和五笔。
-- 正式版使用 `BasicWowType` 名称及 `com.withqq.input.BasicWowType` bundle ID，开发版使用 `com.withqq.input.BasicWowType.Dev`；两者与上游输入源区分，用户数据仍共享。
+- 正式版使用 `BasicWowType` 名称及 `com.withqq.inputmethod.BasicWowType` bundle ID，开发版使用 `com.withqq.inputmethod.BasicWowType.Dev`；两者与上游输入源区分，用户数据仍共享。
 - 支持从本机正式版资源或指定数据目录准备词库；开发版和正式版共享用户数据目录。
 - 构建方法、版本号规则及注意事项见仓库内的 [开发包技能说明](.agents/skills/wowtype-dev-package/SKILL.md)。开发包默认未经 Apple 公证。
 

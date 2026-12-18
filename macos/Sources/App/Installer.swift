@@ -8,8 +8,8 @@ import Foundation
 
 enum Installer {
     static let bundleID = Bundle.main.bundleIdentifier ?? "io.github.gloridust.inputmethod.WowType"
-    static var isBasic: Bool { bundleID == "com.withqq.input.BasicWowType" }
-    static var isBasicDev: Bool { bundleID == "com.withqq.input.BasicWowType.Dev" }
+    static var isBasic: Bool { bundleID == "com.withqq.inputmethod.BasicWowType" }
+    static var isBasicDev: Bool { bundleID == "com.withqq.inputmethod.BasicWowType.Dev" }
     static var modeID: String { bundleID + ".Hans" }
 
     static func register() -> Bool {

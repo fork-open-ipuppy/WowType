@@ -18,7 +18,8 @@ concurrency:
 jobs:
   package:
     name: 构建并发布 macOS 通用安装包
-    runs-on: macos-latest
+    # GitHub 的 ARM runner 可能长期排队；Intel runner 仍可交叉构建通用包。
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: 检查分支和版本

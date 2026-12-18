@@ -43,7 +43,7 @@
 
 ### macOS 安装包
 
-本仓库的正式版输入源名为 `BasicWowType`，bundle ID 为 `com.withqq.input.BasicWowType`。它与官方 WowType 和本仓库开发版使用不同标识；用户数据仍保存在 `~/Library/Application Support/WowType`，各版本共享。
+本仓库的正式版输入源名为 `BasicWowType`，bundle ID 为 `com.withqq.inputmethod.BasicWowType`。它与官方 WowType 和本仓库开发版使用不同标识；用户数据仍保存在 `~/Library/Application Support/WowType`，各版本共享。
 
 在 GitHub 的 **Actions → 发布 BasicWowType macOS 安装包 → Run workflow** 中选择 `master` 并填写未使用的数字版本号，即可构建同时支持 Apple Silicon 和 Intel 的安装包。构建、校验成功后，安装包和 SHA-256 校验文件会发布到本仓库的 [Releases](https://github.com/fork-open-ipuppy/WowType/releases)。该工作流需要在仓库启用 GitHub Actions 并允许工作流写入仓库内容。
 
@@ -51,7 +51,7 @@
 
 ### macOS 开发版安装包
 
-本仓库提供 `macos/build-dev.sh`，用于构建可安装的 `WowType Dev` 开发包。开发版 bundle ID 为 `com.withqq.input.BasicWowType.Dev`，提供一个输入源，拼音和五笔在设置中切换。开发版与正式版共享用户数据目录。
+本仓库提供 `macos/build-dev.sh`，用于构建可安装的 `WowType Dev` 开发包。开发版 bundle ID 为 `com.withqq.inputmethod.BasicWowType.Dev`，提供一个输入源，拼音和五笔在设置中切换。开发版与正式版共享用户数据目录。
 
 在 macOS 的仓库根目录执行：
 

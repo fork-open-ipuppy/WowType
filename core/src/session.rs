@@ -3774,6 +3774,11 @@ impl<'e> Session<'e> {
         };
         self.trace_step(Some(index), Some(&chosen), "");
         let remaining = self.remaining().len();
+        if self.wubi_code() && chosen.wubi_datetime_format.is_none() && !self.sensitive() {
+            if let Some(engine) = self.engine {
+                self.learned |= engine.clear_wubi_datetime_format(self.remaining());
+            }
+        }
         match chosen.kind {
             CandidateKind::Emoji => {
                 let text = self.selected_text() + &chosen.commit;

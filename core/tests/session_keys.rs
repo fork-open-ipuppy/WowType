@@ -2778,6 +2778,42 @@ fn wubi_jfuj_updates_time_without_retyping() {
 }
 
 #[test]
+fn wubi_datetime_preference_yields_to_later_word_and_persists() {
+    let engine = wubi_engine();
+    engine.set_wubi(Some(Arc::new(wowtype_core::wubi::WubiTable::from_tsv_str(
+        "jfuj\t时间\t100\njfuj\t时候\t90\ngmdh\t现在\t100\ngmdh\t现存\t90\n",
+    ).unwrap())));
+    let mut session = wubi_with(engine, wubi_config());
+    type_keys(&mut session, "gmdh5");
+    type_keys(&mut session, "jfuj4");
+    type_keys(&mut session, "jfuj");
+    assert_eq!(texts(&mut session)[0], "2026-11-11");
+    let index = texts(&mut session).iter().position(|word| word == "时候").unwrap();
+    assert_eq!(session.choose(index).commit.as_deref(), Some("时候"));
+    type_keys(&mut session, "jfuj");
+    assert_eq!(texts(&mut session)[0], "时候");
+    assert_eq!(engine.wubi_datetime_format("jfuj"), None);
+    assert_eq!(engine.wubi_datetime_format("gmdh"), Some(3));
+
+    let path = std::env::temp_dir().join(format!("wowtype-date-word-{}.tsv", std::process::id()));
+    engine.save_history(&path).unwrap();
+    let other = wubi_engine();
+    other.set_wubi(Some(Arc::new(wowtype_core::wubi::WubiTable::from_tsv_str(
+        "jfuj\t时间\t100\njfuj\t时候\t90\ngmdh\t现在\t100\ngmdh\t现存\t90\n",
+    ).unwrap())));
+    other.load_history(&path).unwrap();
+    assert_eq!(other.wubi_datetime_format("jfuj"), None);
+    let mut restored = wubi_with(other, wubi_config());
+    type_keys(&mut restored, "jfuj");
+    assert_eq!(texts(&mut restored)[0], "时候");
+    let index = restored.candidates().iter().position(|c| c.wubi_datetime_format == Some(2)).unwrap();
+    assert_eq!(restored.choose(index).commit.as_deref(), Some("2026-11-11"));
+    type_keys(&mut restored, "jfuj");
+    assert_eq!(texts(&mut restored)[0], "2026-11-11");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn wubi_datetime_in_password_field_does_not_learn() {
     use wowtype_core::session::key_hints::NO_LEARN;
     let engine = wubi_engine();
@@ -2789,6 +2825,12 @@ fn wubi_datetime_in_password_field_does_not_learn() {
     assert_eq!(frame.commit.as_deref(), Some("2026-11-11"));
     assert!(!frame.learned);
     assert_eq!(engine.wubi_datetime_format("jfuj"), None);
+    engine.set_wubi_datetime_format("jfuj", 2);
+    type_keys_with(&mut session, "jfuj", secret);
+    let index = session.candidates().iter().position(|c| c.wubi_datetime_format.is_none()).unwrap();
+    let frame = session.choose(index);
+    assert!(!frame.learned);
+    assert_eq!(engine.wubi_datetime_format("jfuj"), Some(2));
 }
 
 #[test]

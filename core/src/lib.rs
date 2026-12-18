@@ -918,6 +918,12 @@ impl Engine {
         })
     }
 
+    /// 用户改选同一编码的普通候选时，取消该编码的日期时间置顶偏好。
+    pub fn clear_wubi_datetime_format(&self, code: &str) -> bool {
+        let Some(key) = learn::wubi_datetime_key(code) else { return false; };
+        self.history.write().ok().and_then(|mut history| history.remove(key)).is_some()
+    }
+
     pub fn with_config(mut self, config: EngineConfig) -> Self {
         self.config = config;
         self

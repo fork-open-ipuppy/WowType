@@ -9,7 +9,11 @@ app=$(find "$work/expanded" -type d -name BasicWowType.app -print -quit)
 [[ -n "$app" ]] || { echo '安装包中缺少 BasicWowType.app' >&2; exit 1; }
 bin="$app/Contents/MacOS/WowType"
 archs=$(lipo -archs "$bin")
-for arch in arm64 x86_64; do
+expected=${WOWTYPE_MACOS_ARCHS:-arm64 x86_64}
+if [[ $expected == arm64 ]]; then
+  [[ $archs == arm64 ]] && grep -q 'hostArchitectures="arm64"' "$work/expanded/Distribution" || exit 1
+fi
+for arch in $expected; do
   [[ " $archs " == *" $arch "* ]] || { echo "安装包缺少 $arch 架构" >&2; exit 1; }
 done
 codesign --verify --strict "$app"
@@ -33,4 +37,4 @@ print('输入源名称和标识正确')
 PY
 WOWTYPE_DATA_DIR="$work/user-data" "$bin" --selftest
 codesign --verify --strict "$app"
-echo 'BasicWowType 安装包检查通过（arm64 + x86_64）'
+echo "BasicWowType 安装包检查通过（$archs）"

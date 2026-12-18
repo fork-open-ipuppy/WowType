@@ -93,6 +93,9 @@ sed -e "s/@VERSION@/$version/g" \
     -e 's/io.github.gloridust.inputmethod.WowType.pkg/com.withqq.inputmethod.BasicWowType.pkg/g' \
     -e 's/<title>WowType /<title>BasicWowType /' \
     -e 's/title="WowType"/title="BasicWowType"/' macos/pkg/distribution.xml > "$work/distribution.xml"
+if [[ "$archs" == arm64 ]]; then
+  sed -i '' 's/hostArchitectures="arm64,x86_64"/hostArchitectures="arm64"/' "$work/distribution.xml"
+fi
 cp -R macos/pkg/resources "$work/resources"
 python3 - "$work/resources" <<'PY'
 import sys

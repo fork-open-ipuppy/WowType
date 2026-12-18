@@ -45,7 +45,7 @@
 
 本仓库的正式版输入源名为 `BasicWowType`，bundle ID 为 `com.withqq.inputmethod.BasicWowType`。它与官方 WowType 和本仓库开发版使用不同标识；用户数据仍保存在 `~/Library/Application Support/WowType`，各版本共享。
 
-在 GitHub 的 **Actions → 发布 BasicWowType macOS 安装包 → Run workflow** 中选择 `master` 并填写未使用的数字版本号，即可构建同时支持 Apple Silicon 和 Intel 的安装包。构建、校验成功后，安装包和 SHA-256 校验文件会发布到本仓库的 [Releases](https://github.com/fork-open-ipuppy/WowType/releases)。该工作流需要在仓库启用 GitHub Actions 并允许工作流写入仓库内容。
+在 GitHub 的 **Actions → 发布 BasicWowType macOS 安装包 → Run workflow** 中选择 `master` 并填写未使用的数字版本号，即可构建同时支持 Apple Silicon 和 Intel 的安装包。勾选「仅发布 Apple Silicon」可单独构建 arm64 版本。构建、校验成功后，安装包和 SHA-256 校验文件会发布到本仓库的 [Releases](https://github.com/fork-open-ipuppy/WowType/releases)。该工作流需要在仓库启用 GitHub Actions 并允许工作流写入仓库内容。
 
 也可以在 macOS 本机使用 `macos/build-basic.sh [数据目录] [输出目录]` 构建；不提供数据目录时，从本机官方版应用提取词库资源。安装包默认未经 Apple 签名和公证，首次安装可能需要在系统设置中允许打开。正式版可在设置中检查本仓库 Releases 的更新，下载时会验证 SHA-256。发布操作见 [发布 skill](.agents/skills/basicwowtype-release/SKILL.md)。
 
